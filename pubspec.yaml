@@ -1,0 +1,39 @@
+name: hyprview
+description: "Hyperscanner live stream and HSD viewer"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.2
+
+dependencies:
+  desktop_drop: ^0.8.4
+  easy_shared_preferences: ^1.1.2
+  fftea: ^1.5.0+1
+  file_picker: ^13.1.0
+  flutter:
+    sdk: flutter
+  libhyperscanner:
+    git:
+      url: https://gitlab.au.dk/zeyus/libhyperscanner.dart.git
+      ref: main
+  path_provider: ^2.1.6
+  usb_serial: ^0.5.2
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+# Local libhyperscanner while developing its large-file support; switch back
+# to the git dependency once those changes are pushed.
+dependency_overrides:
+  libhyperscanner:
+    path: ../libhyperscanner
+  # usb_serial 0.5.2 does not build with AGP 9 (jcenter); patched copy.
+  usb_serial:
+    path: third_party/usb_serial

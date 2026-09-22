@@ -1,0 +1,111 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hyprview/model/stream_info.dart';
+import 'package:hyprview/model/view_settings.dart';
+import 'package:hyprview/sources/stream_source.dart';
+import 'package:hyprview/ui/plot/trace_painter.dart';
+import 'package:hyprview/ui/stream_controller.dart';
+import 'package:libhyperscanner/libhyperscanner.dart';
+
+/// A source with synthetic data, answering instantly.
+class _Synthetic implements StreamSource {
+  @override
+  final StreamInfo info;
+  final _changes = ChangeNotifier();
+
+  _Synthetic(this.info);
+
+  @override
+  bool get live => false;
+  @override
+  double get start => 0;
+  @override
+  double get end => 3600;
+  @override
+  Listenable get changes => _changes;
+  @override
+  double? get derivedProgress => null;
+
+  @override
+  Future<HsEnvelope?> envelope(
+    double t0,
+    double t1,
+    int bins,
+    HsDerivedSpec derived, {
+    bool binStats = false,
+  }) async {
+    final r = math.Random(1);
+    final mins = <Float32List>[], maxs = <Float32List>[];
+    for (var c = 0; c < info.channelCount; c++) {
+      final mn = Float32List(bins), mx = Float32List(bins);
+      for (var b = 0; b < bins; b++) {
+        final v = math.sin(b / 20 + c) * 50;
+        mn[b] = v - r.nextDouble() * 30;
+        mx[b] = v + r.nextDouble() * 30;
+      }
+      mins.add(mn);
+      maxs.add(mx);
+    }
+    return HsEnvelope(
+      samples: false,
+      start: t0,
+      step: (t1 - t0) / bins,
+      min: mins,
+      max: maxs,
+      stats: [for (final _ in mins) HsStats(-80, 80, 0, 30, bins)],
+      samplingRate: 500,
+    );
+  }
+
+  @override
+  Future<HsSignalWindow?> read(double t0, double t1, HsDerivedSpec d) async =>
+      null;
+
+  @override
+  EventSamples events() => EventSamples.empty;
+}
+
+void main() {
+  test('painting 32 channels x 2000 bins', () async {
+    const n = 32;
+    final info = StreamInfo(
+      key: 'bench',
+      name: 'bench',
+      kind: Kind.eeg,
+      rate: 500,
+      labels: [for (var i = 0; i < n; i++) 'ch$i'],
+      units: List.filled(n, 'uV'),
+      channels: [for (var i = 0; i < n; i++) HsChannelRef(0, i)],
+    );
+    final c = StreamController(_Synthetic(info), const ViewSettings())
+      ..setBins(2000)
+      ..active = true;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(c.data, isNotNull);
+    final painter = TracePainter(c, const PlotStyle(dark: false));
+    const size = Size(2100, 1000);
+    void frame() {
+      final rec = ui.PictureRecorder();
+      painter.paint(Canvas(rec), size);
+      rec.endRecording().dispose();
+    }
+
+    for (var i = 0; i < 20; i++) {
+      frame();
+    }
+    final sw = Stopwatch()..start();
+    const frames = 200;
+    for (var i = 0; i < frames; i++) {
+      frame();
+    }
+    final ms = sw.elapsedMicroseconds / 1000 / frames;
+    debugPrint('paint: ${ms.toStringAsFixed(2)} ms per frame');
+    // Well within a 60 fps frame (16.7 ms), leaving room for raster.
+    expect(ms, lessThan(8));
+    c.dispose();
+  });
+}

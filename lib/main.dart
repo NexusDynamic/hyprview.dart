@@ -1,0 +1,58 @@
+import 'package:flutter/material.dart';
+
+import 'settings/prefs.dart';
+import 'ui/app_state.dart';
+import 'ui/main_window.dart';
+
+/// Opens the .hsd files given on the command line (desktop).
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = Preferences();
+  await prefs.load();
+  runApp(HyprviewApp(prefs: prefs, files: args));
+}
+
+class HyprviewApp extends StatefulWidget {
+  final Preferences prefs;
+  final List<String> files;
+
+  const HyprviewApp({super.key, required this.prefs, this.files = const []});
+
+  @override
+  State<HyprviewApp> createState() => _HyprviewAppState();
+}
+
+class _HyprviewAppState extends State<HyprviewApp> {
+  late final AppState _state = AppState(widget.prefs);
+
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.prefs,
+      builder: (context, _) => MaterialApp(
+        title: 'hyprview',
+        debugShowCheckedModeBanner: false,
+        themeMode: widget.prefs.themeMode,
+        theme: ThemeData(
+          colorSchemeSeed: const Color(0xFF2C728E),
+          visualDensity: VisualDensity.compact,
+        ),
+        darkTheme: ThemeData(
+          colorSchemeSeed: const Color(0xFF2C728E),
+          brightness: Brightness.dark,
+          visualDensity: VisualDensity.compact,
+        ),
+        home: MainWindow(
+          state: _state,
+          initialFiles: widget.files.where((f) => !f.startsWith('-')).toList(),
+        ),
+      ),
+    );
+  }
+}
