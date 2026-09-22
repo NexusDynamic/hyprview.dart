@@ -54,11 +54,70 @@ flutter test
 BIG_HSD=/path/to/large.hsd flutter test test/app_test.dart
 ```
 
-`pubspec.yaml` overrides two dependencies:
+`libhyperscanner` is pinned to a tag of its git repository. `usb_serial`
+is overridden with a copy in `third_party/usb_serial` that has its Android
+build script updated for AGP 9 (see `HYPRVIEW_PATCH.md` there).
 
-- `libhyperscanner` points to `../libhyperscanner` for development.
-- `usb_serial` points to a copy in `third_party/usb_serial` that has its
-  Android build script updated for AGP 9 (see `HYPRVIEW_PATCH.md` there).
+To work against a local libhyperscanner checkout, create
+`pubspec_overrides.yaml` (gitignored). It replaces the whole
+`dependency_overrides` section, so repeat `usb_serial`:
+
+```yaml
+dependency_overrides:
+  libhyperscanner:
+    path: ../libhyperscanner
+  usb_serial:
+    path: third_party/usb_serial
+```
+
+## Releases
+
+GitLab CI (`.gitlab-ci.yml`) runs `flutter analyze` and `flutter test` on
+every push. Pushing a tag `vX.Y.Z` (or `vX.Y.Z-rc.N`) whose version matches
+`pubspec.yaml` also builds the following and publishes a GitLab release
+with download links:
+
+| Platform | Built by | Asset |
+|---|---|---|
+| Linux x64 | CI | `hyprview-X.Y.Z-linux-x64.tar.gz`; run `./install-desktop-entry.sh` inside it for a menu entry |
+| Android | CI | `hyprview-X.Y.Z-android.apk` (sideload) |
+| Web | CI | `hyprview-X.Y.Z-web.zip`, static files to put on a web server (`WEB_BASE_HREF` in the CI file sets the path) |
+| macOS, Windows | by hand | Flutter can only build these on macOS and Windows respectively |
+
+```sh
+git tag -a v0.3.0 -m "Release notes…" && git push origin v0.3.0
+```
+
+To add a macOS or Windows build to an existing release, build it locally
+and attach it with a personal access token that has the `api` scope:
+
+```sh
+GITLAB_TOKEN=glpat-… tool/attach_release_asset.sh v0.3.0 hyprview-0.3.0-macos.zip "macOS (zip)"
+```
+
+### One-time setup
+
+- Settings → Repository → Protected tags: protect `v*`, so tag pipelines
+  can read the protected signing variables.
+- Package registry and releases enabled for the project (the release
+  links point to the generic package registry, which does not expire).
+- Android signing. Sideloading does not need a Play developer account, but
+  every release must be signed with the same key so updates install over
+  older versions. Create a key once, and keep a backup of it:
+
+  ```sh
+  keytool -genkeypair -v -keystore hyprview.jks -alias hyprview \
+    -keyalg RSA -keysize 4096 -validity 10000
+  base64 -w0 hyprview.jks   # value for ANDROID_KEYSTORE_B64
+  ```
+
+  Then add protected, masked CI/CD variables `ANDROID_KEYSTORE_B64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+  `ANDROID_KEY_PASSWORD`. keytool's default PKCS12 keystores use one
+  password for the store and the key, so the two password variables have
+  the same value. Without them, CI (and local builds) sign release
+  APKs with debug keys. Locally, set `ANDROID_KEYSTORE_PATH` and the same
+  three variables to sign with the release key.
 
 ### Layout
 

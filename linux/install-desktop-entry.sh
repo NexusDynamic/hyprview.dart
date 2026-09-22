@@ -7,15 +7,22 @@
 # placeholder even though gtk_window_set_icon() succeeded.
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CMAKE_FILE="$REPO_ROOT/linux/CMakeLists.txt"
 
-# Derive these from CMake so they can never drift from what the binary reports.
-APP_ID="$(sed -n 's/^set(APPLICATION_ID "\(.*\)")$/\1/p' "$CMAKE_FILE")"
-BINARY_NAME="$(sed -n 's/^set(BINARY_NAME "\(.*\)")$/\1/p' "$CMAKE_FILE")"
-[ -n "$APP_ID" ] && [ -n "$BINARY_NAME" ] || { echo "Could not parse APPLICATION_ID/BINARY_NAME from $CMAKE_FILE" >&2; exit 1; }
-
-ICON_MASTER="$REPO_ROOT/assets/icon/icon.png"
+if [ -f "$CMAKE_FILE" ]; then
+  # Derive these from CMake so they can never drift from what the binary reports.
+  APP_ID="$(sed -n 's/^set(APPLICATION_ID "\(.*\)")$/\1/p' "$CMAKE_FILE")"
+  BINARY_NAME="$(sed -n 's/^set(BINARY_NAME "\(.*\)")$/\1/p' "$CMAKE_FILE")"
+  [ -n "$APP_ID" ] && [ -n "$BINARY_NAME" ] || { echo "Could not parse APPLICATION_ID/BINARY_NAME from $CMAKE_FILE" >&2; exit 1; }
+  ICON_MASTER="$REPO_ROOT/assets/icon/icon.png"
+else
+  # Running from an extracted release bundle, which ships this script.
+  APP_ID="com.zeyus.hyprview"
+  BINARY_NAME="hyprview"
+  ICON_MASTER="$SCRIPT_DIR/data/flutter_assets/assets/icon/icon.png"
+fi
 APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 DESKTOP_FILE="$APPS_DIR/$APP_ID.desktop"
@@ -44,6 +51,9 @@ fi
 
 # Where the built binary lives. Override by passing a path to the bundle dir.
 BUNDLE_DIR="${1:-}"
+if [ -z "$BUNDLE_DIR" ] && [ -x "$SCRIPT_DIR/$BINARY_NAME" ]; then
+  BUNDLE_DIR="$SCRIPT_DIR"
+fi
 if [ -z "$BUNDLE_DIR" ]; then
   for build in release debug profile; do
     candidate="$REPO_ROOT/build/linux/x64/$build/bundle"
@@ -53,11 +63,17 @@ fi
 [ -n "$BUNDLE_DIR" ] && [ -x "$BUNDLE_DIR/$BINARY_NAME" ] || {
   echo "No built binary found. Run 'flutter build linux' first, or pass the bundle directory." >&2; exit 1; }
 
-command -v magick >/dev/null || { echo "ImageMagick ('magick') is required to scale the icon." >&2; exit 1; }
-for size in "${SIZES[@]}"; do
-  install -d "$ICONS_DIR/${size}x${size}/apps"
-  magick "$ICON_MASTER" -resize "${size}x${size}" -strip "$ICONS_DIR/${size}x${size}/apps/$APP_ID.png"
-done
+BUNDLE_DIR="$(cd "$BUNDLE_DIR" && pwd)"
+ICON="$APP_ID"
+if command -v magick >/dev/null; then
+  for size in "${SIZES[@]}"; do
+    install -d "$ICONS_DIR/${size}x${size}/apps"
+    magick "$ICON_MASTER" -resize "${size}x${size}" -strip "$ICONS_DIR/${size}x${size}/apps/$APP_ID.png"
+  done
+else
+  # Without ImageMagick, point the entry straight at the full-size icon.
+  ICON="$ICON_MASTER"
+fi
 
 install -d "$APPS_DIR"
 cat > "$DESKTOP_FILE" <<EOF
@@ -67,7 +83,7 @@ Version=1.0
 Name=hyprview
 Comment=Viewer for hyperscanner recordings
 Exec=$BUNDLE_DIR/$BINARY_NAME
-Icon=$APP_ID
+Icon=$ICON
 Terminal=false
 Categories=Education;
 StartupWMClass=$APP_ID

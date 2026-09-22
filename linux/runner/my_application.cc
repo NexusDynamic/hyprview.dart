@@ -26,11 +26,17 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
   g_autoptr(GError) icon_error = nullptr;
-  if (g_file_test("assets", G_FILE_TEST_IS_DIR)) {
-    gtk_window_set_icon_from_file(window, "assets/icon/icon.png", &icon_error); // For debug mode
-  } else {
-    gtk_window_set_icon_from_file(window, "data/flutter_assets/assets/images/icon.png", &icon_error); // For release mode
+  // The bundled asset sits next to the executable, whatever the working
+  // directory; fall back to the source tree for `flutter run`.
+  g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
+  g_autofree gchar* exe_dir = exe ? g_path_get_dirname(exe) : g_strdup(".");
+  g_autofree gchar* icon_path = g_build_filename(
+      exe_dir, "data", "flutter_assets", "assets", "icon", "icon.png", nullptr);
+  if (!g_file_test(icon_path, G_FILE_TEST_EXISTS)) {
+    g_free(icon_path);
+    icon_path = g_strdup("assets/icon/icon.png");
   }
+  gtk_window_set_icon_from_file(window, icon_path, &icon_error);
 
   if (icon_error) {
     g_warning("Failed to load window icon: %s", icon_error->message);

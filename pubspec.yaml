@@ -16,7 +16,7 @@ dependencies:
   libhyperscanner:
     git:
       url: https://gitlab.au.dk/zeyus/libhyperscanner.dart.git
-      ref: main
+      ref: v0.2.0
   path_provider: ^2.1.6
   usb_serial: ^0.5.2
   web: ^1.1.1
@@ -29,15 +29,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/icon.png
 
-# Local libhyperscanner while developing its large-file support; switch back
-# to the git dependency once those changes are pushed.
+# To develop against a local libhyperscanner, see pubspec_overrides.yaml in
+# the README.
 dependency_overrides:
-  libhyperscanner:
-    path: ../libhyperscanner
   # usb_serial 0.5.2 does not build with AGP 9 (jcenter); patched copy.
   usb_serial:
     path: third_party/usb_serial
-
-assets:
-  - assets/icon/icon.png
