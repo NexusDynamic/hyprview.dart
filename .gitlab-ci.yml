@@ -27,14 +27,21 @@ variables:
   if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 .flutter:
-  image: $FLUTTER_IMAGE
+  # The image runs as an unprivileged user without sudo; root is needed to
+  # apt-get the Linux build dependencies. flutter warns about root but works.
+  image:
+    name: $FLUTTER_IMAGE
+    docker:
+      user: root
   cache:
     key:
       files: [pubspec.lock]
     paths: [.pub-cache/, .gradle/caches/, .gradle/wrapper/]
   before_script:
+    # The SDK belongs to the image's user, which git refuses to read as root.
+    - git config --global --add safe.directory '*'
     - flutter --version
-    - flutter config --no-analytics >/dev/null
+    - flutter config --no-analytics --enable-linux-desktop --enable-web >/dev/null
     - flutter pub get
     - VERSION=${CI_COMMIT_TAG#v}
 
@@ -130,7 +137,7 @@ build:web:
 
 release:
   stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  image: registry.gitlab.com/gitlab-org/cli:latest
   rules: [*release_tag]
   # VERSION (the tag without its "v") comes from the test job's dotenv.
   needs: [test, build:linux, build:android, build:web]
