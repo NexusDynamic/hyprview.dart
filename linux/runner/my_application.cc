@@ -25,6 +25,17 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
+  g_autoptr(GError) icon_error = nullptr;
+  if (g_file_test("assets", G_FILE_TEST_IS_DIR)) {
+    gtk_window_set_icon_from_file(window, "assets/icon/icon.png", &icon_error); // For debug mode
+  } else {
+    gtk_window_set_icon_from_file(window, "data/flutter_assets/assets/images/icon.png", &icon_error); // For release mode
+  }
+
+  if (icon_error) {
+    g_warning("Failed to load window icon: %s", icon_error->message);
+  }
+
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
   // desktop).
