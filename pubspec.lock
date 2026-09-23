@@ -323,9 +323,11 @@ packages:
   libhyperscanner:
     dependency: "direct main"
     description:
-      path: "../libhyperscanner"
-      relative: true
-    source: path
+      path: "."
+      ref: "v0.3.0"
+      resolved-ref: "7f64d45a90db6284dafd0306280fedfc8285c95d"
+      url: "https://gitlab.au.dk/zeyus/libhyperscanner.dart.git"
+    source: git
     version: "0.3.0"
   lints:
     dependency: transitive
