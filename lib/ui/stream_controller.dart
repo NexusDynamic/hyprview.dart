@@ -44,6 +44,10 @@ class PowerData {
 
 /// State and data of one tab: the time window, display settings and the
 /// data fetched for them.
+///
+/// Listeners of the controller hear about changes to settings and to what
+/// the controls show; new data only fires [repaint], so the controls are
+/// not rebuilt for every live frame.
 class StreamController extends ChangeNotifier {
   final StreamSource source;
   ViewSettings _settings;
@@ -70,8 +74,19 @@ class StreamController extends ChangeNotifier {
   final _dataPipe = _Pipe();
   final _overviewPipe = _Pipe();
   final _powerPipe = _Pipe();
+  final _qualityPipe = _Pipe();
   Timer? _liveTimer;
   DateTime _lastPower = DateTime(0);
+  DateTime _lastQuality = DateTime(0);
+
+  final _frame = _Frame();
+  late final Listenable repaint = Listenable.merge([this, _frame]);
+
+  late HsQualityTracker _tracker = _newTracker();
+  List<HsChannelQuality> _quality = const [];
+
+  /// Raw samples the quality was last measured on.
+  List<List<double>>? _qualityRaw;
 
   List<List<DecodedWord>>? _words;
   Object? _wordsKey;
@@ -106,9 +121,21 @@ class StreamController extends ChangeNotifier {
 
   (double, double)? get powerLevels => _powerLevels;
 
+  /// Quality of each channel (empty when not measured).
+  List<HsChannelQuality> get quality => _quality;
+
+  HsChannelQuality qualityOf(int ch) =>
+      ch < _quality.length ? _quality[ch] : HsChannelQuality.unknown;
+
+  /// Whether channel quality is measured: EEG/EMG with several channels.
+  bool get qualityActive => info.badChannels && !info.irregular;
+
   /// Whether data is being fetched.
   bool get busy =>
-      _dataPipe.running || _overviewPipe.running || _powerPipe.running;
+      _dataPipe.running ||
+      _overviewPipe.running ||
+      _powerPipe.running ||
+      _qualityPipe.running;
 
   /// Whether the trace data is for the current window and settings.
   bool get settled => !busy && !(_data?.approximate ?? false);
@@ -150,7 +177,7 @@ class StreamController extends ChangeNotifier {
     final v = t.clamp(lo, hi).toDouble();
     if (v == _t0) return;
     _t0 = v;
-    _changed(data: true, power: true);
+    _changed(data: true, power: true, quality: true);
   }
 
   /// Move by [fraction] of the window.
@@ -169,7 +196,7 @@ class StreamController extends ChangeNotifier {
       final hi = math.max(source.start, source.end - w);
       _t0 = _t0.clamp(source.start, hi).toDouble();
     }
-    _changed(data: true, power: true);
+    _changed(data: true, power: true, quality: true);
   }
 
   /// Step the window through the 1-2-5 series.
@@ -186,15 +213,15 @@ class StreamController extends ChangeNotifier {
       final hi = math.max(source.start, source.end - w);
       _t0 = (anchor - f * w).clamp(source.start, hi).toDouble();
     }
-    _changed(data: true, power: true);
+    _changed(data: true, power: true, quality: true);
   }
 
   /// Plot width in physical pixels.
   void setBins(int bins) {
-    bins = bins.clamp(16, 8192);
+    bins = bins.clamp(16, maxBins);
     if (bins == _bins) return;
     _bins = bins;
-    _changed(data: true, overview: true);
+    _changed(data: true, overview: true, notify: false);
   }
 
   // -- settings -------------------------------------------------------------
@@ -212,6 +239,10 @@ class StreamController extends ChangeNotifier {
       _channelScales.clear();
       _updateScales();
     }
+    if (_settings.notch != old.notch) {
+      _tracker = _newTracker();
+      _quality = const [];
+    }
     _changed(
       data: spec,
       overview: spec,
@@ -220,8 +251,91 @@ class StreamController extends ChangeNotifier {
           _settings.colour != old.colour ||
           _settings.powerMetric != old.powerMetric ||
           _settings.powerStyle != old.powerStyle,
+      quality:
+          !setEquals(_settings.bad, old.bad) || _settings.notch != old.notch,
     );
     if (!spec) notifyListeners();
+  }
+
+  // -- channels and reference -----------------------------------------------
+
+  /// Leave channel [ch] out of the average reference (and the mean), or put
+  /// it back.
+  void setExcluded(int ch, bool excluded) => update(
+    _settings.copyWith(
+      bad: excluded ? {..._settings.bad, ch} : ({..._settings.bad}..remove(ch)),
+    ),
+  );
+
+  void toggleExcluded(int ch) => setExcluded(ch, !_settings.bad.contains(ch));
+
+  /// Reference every channel to [ch].
+  void useAsReference(int ch) =>
+      update(_settings.copyWith(refMode: RefMode.channel, refChannels: {ch}));
+
+  /// Add [ch] to the channels whose mean is the reference, or remove it.
+  void toggleInReferenceSet(int ch) {
+    final current = _settings.refMode == RefMode.channel
+        ? {..._settings.refChannels.take(1)}
+        : {..._settings.refChannels};
+    final refs = current.contains(ch)
+        ? (current..remove(ch))
+        : {...current, ch};
+    update(
+      _settings.copyWith(
+        refMode: refs.isEmpty ? RefMode.recorded : RefMode.subset,
+        refChannels: refs,
+      ),
+    );
+  }
+
+  /// What the channels are referenced to, e.g. "average of 14/16".
+  String get referenceSummary {
+    final s = _settings;
+    if (!info.canReference) return 'as recorded';
+    String names(Iterable<int> chans) => [
+      for (final c in chans.toList()..sort())
+        if (c < info.channelCount) info.labels[c],
+    ].join(', ');
+    switch (s.refMode) {
+      case RefMode.recorded:
+        return 'as recorded';
+      case RefMode.average:
+        final n = info.channelCount - s.bad.length;
+        return 'average of $n/${info.channelCount}'
+            '${s.bad.isEmpty ? '' : ' (excluded: ${names(s.bad)})'}';
+      case RefMode.channel:
+        return s.refChannels.isEmpty
+            ? 'one channel (none chosen)'
+            : names(s.refChannels.take(1));
+      case RefMode.subset:
+        return s.refChannels.isEmpty
+            ? 'mean of chosen channels (none chosen)'
+            : 'mean of ${names(s.refChannels)}';
+    }
+  }
+
+  /// Exclude every channel flagged bad, measuring again without them, up
+  /// to five times (a very bad channel can hide a less bad one). Returns
+  /// the channels newly excluded.
+  Set<int> excludeFlagged() {
+    final raw = _qualityRaw;
+    if (raw == null) return const {};
+    final t = HsQualityTracker(lineHz: _lineHz, smoothing: 1);
+    var bad = {..._settings.bad};
+    final added = <int>{};
+    for (var pass = 0; pass < 5; pass++) {
+      final q = t.update(raw, info.rate, exclude: bad);
+      final more = {
+        for (var c = 0; c < q.length; c++)
+          if (q[c].flag == HsChannelFlag.bad && !bad.contains(c)) c,
+      };
+      if (more.isEmpty) break;
+      added.addAll(more);
+      bad = {...bad, ...more};
+    }
+    if (added.isNotEmpty) update(_settings.copyWith(bad: bad));
+    return added;
   }
 
   set manchester(ManchesterSettings m) {
@@ -290,9 +404,11 @@ class StreamController extends ChangeNotifier {
     );
   }
 
-  void _updateScales() {
+  /// Update the auto scales from the data; returns whether any changed.
+  bool _updateScales() {
     final d = _data;
-    if (d == null) return;
+    if (d == null) return false;
+    final before = (_autoScale, {..._channelScales});
     if (_settings.scaleMode == ScaleMode.auto) {
       final chans = meanMode
           ? [info.channelCount]
@@ -315,6 +431,7 @@ class StreamController extends ChangeNotifier {
         )!;
       }
     }
+    return before.$1 != _autoScale || !mapEquals(before.$2, _channelScales);
   }
 
   // -- colours --------------------------------------------------------------
@@ -386,30 +503,40 @@ class StreamController extends ChangeNotifier {
       // Redraw at most ~30 times a second.
       _liveTimer ??= Timer(const Duration(milliseconds: 33), () {
         _liveTimer = null;
-        final powerDue =
-            DateTime.now().difference(_lastPower).inMilliseconds >= 200;
-        _changed(data: true, power: powerDue);
+        final now = DateTime.now();
+        _changed(
+          data: true,
+          power: now.difference(_lastPower).inMilliseconds >= 200,
+          quality: now.difference(_lastQuality).inMilliseconds >= 500,
+          notify: false,
+        );
       });
       return;
     }
     // A file: index growth or a finished derived summary.
     if (!source.live && _t0 < source.start) _t0 = source.start;
-    _changed(data: true, overview: true, power: true);
+    _changed(data: true, overview: true, power: true, quality: true);
   }
 
-  void _refreshAll() => _changed(data: true, overview: true, power: true);
+  void _refreshAll() =>
+      _changed(data: true, overview: true, power: true, quality: true);
 
+  /// Fetch what changed; [notify] tells the controls too (otherwise only
+  /// the plot is repainted when data arrives).
   void _changed({
     bool data = false,
     bool overview = false,
     bool power = false,
+    bool quality = false,
+    bool notify = true,
   }) {
     if (_disposed) return;
-    notifyListeners();
+    if (notify) notifyListeners();
     if (!_active) return;
     if (data) _dataPipe.run(_fetchData);
     if (overview && !source.live) _overviewPipe.run(_fetchOverview);
     if (power) _powerPipe.run(_fetchPower);
+    if (quality && qualityActive) _qualityPipe.run(_fetchQuality);
   }
 
   Future<void> _fetchData() async {
@@ -417,16 +544,21 @@ class StreamController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final hadData = _data != null;
+    final oldError = error;
+    var scales = false;
     try {
       final d = await source.envelope(t0, t1, _bins, spec);
       if (_disposed) return;
       _data = d;
       error = null;
-      _updateScales();
+      scales = _updateScales();
     } catch (e) {
       error = '$e';
     }
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    if (!hadData || scales || error != oldError) notifyListeners();
+    _frame.ping();
   }
 
   Future<void> _fetchOverview() async {
@@ -443,7 +575,7 @@ class StreamController extends ChangeNotifier {
     } catch (e) {
       error = '$e';
     }
-    if (!_disposed) notifyListeners();
+    if (!_disposed) _frame.ping();
   }
 
   Future<void> _fetchPower() async {
@@ -451,6 +583,7 @@ class StreamController extends ChangeNotifier {
     if (!powerActive) {
       if (_power != null) {
         _power = null;
+        _powerLevels = null;
         _setHeatmap(null);
         notifyListeners();
       }
@@ -504,10 +637,57 @@ class StreamController extends ChangeNotifier {
       error = '$e';
     }
     if (_disposed) return;
+    final hadLevels = _powerLevels != null;
     _power = result;
     _powerLevels = _levels(result);
     await _setHeatmap(result);
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    if (hadLevels != (_powerLevels != null)) notifyListeners();
+    _frame.ping();
+  }
+
+  double get _lineHz => _settings.notch ?? 50;
+
+  HsQualityTracker _newTracker() => HsQualityTracker(
+    lineHz: _settings.notch ?? 50,
+    // Live: smooth over a few updates; recordings: the window as it is.
+    smoothing: source.live ? 0.3 : 1,
+  );
+
+  /// Seconds of data the quality is measured on (the newest, live).
+  static const qualityWindowS = 2.0;
+
+  Future<void> _fetchQuality() async {
+    _lastQuality = DateTime.now();
+    final double a, b;
+    if (source.live) {
+      b = source.end;
+      a = math.max(source.start, b - qualityWindowS);
+    } else {
+      // The middle of the window, at most 10 s of it.
+      final w = math.min(windowS, 10.0);
+      a = t0 + (windowS - w) / 2;
+      b = a + w;
+    }
+    List<HsChannelQuality>? q;
+    try {
+      final w = await source.read(a, b, HsDerivedSpec.none);
+      if (w != null && w.length > 0) {
+        final raw = [for (final c in w.channels) List<double>.of(c)];
+        _qualityRaw = raw;
+        q = _tracker.update(raw, info.rate, exclude: _settings.bad);
+      }
+    } catch (e) {
+      error = '$e';
+    }
+    if (_disposed || q == null) return;
+    final flagsChanged =
+        q.length != _quality.length ||
+        [for (var i = 0; i < q.length; i++) q[i].flag != _quality[i].flag]
+            .any((x) => x);
+    _quality = q;
+    if (flagsChanged) notifyListeners();
+    _frame.ping();
   }
 
   (double, double)? _levels(PowerData? p) {
@@ -574,6 +754,7 @@ class StreamController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _liveTimer?.cancel();
+    _frame.dispose();
     source.changes.removeListener(_onSourceChanged);
     _heatmap?.dispose();
     super.dispose();
@@ -589,6 +770,13 @@ PowerData _bandPower((List<Float32List>, double, double, String, double) args) {
   final (first, binned) = binnedBandPower(channels, start, rate, metric, binS);
   return PowerData(metric, per, first, binS, binned);
 }
+
+class _Frame extends ChangeNotifier {
+  void ping() => notifyListeners();
+}
+
+/// Most bins (points per trace) asked for, whatever the plot's width.
+const maxBins = 2000;
 
 /// Runs an async job with at most one in flight; a request made while one
 /// runs starts one more afterwards (the newest state wins).

@@ -5,7 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hyprview/model/groups.dart';
 import 'package:hyprview/model/view_settings.dart';
 import 'package:hyprview/sources/live_session.dart';
+import 'package:hyprview/model/stream_info.dart';
+import 'package:hyprview/settings/prefs.dart';
+import 'package:hyprview/ui/app_state.dart';
 import 'package:hyprview/ui/stream_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_device.dart';
 
@@ -68,5 +72,86 @@ void main() {
   test('ports with the same name and rate are merged', () {
     // Pure grouping logic, without a device.
     expect(portList([0, 1, 2, 3, 5]), '0–3, 5');
+  });
+
+  test('saved defaults apply to live tabs after a restart', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final before = Preferences();
+    await before.load();
+    before.defaults[Kind.eeg] = const KindDefaults(
+      windowS: 5,
+      notch: 50,
+      refMode: RefMode.channel,
+      refLabels: ['ch2'],
+    );
+    await before.save();
+
+    // "Restart": new preferences, loaded from storage.
+    final prefs = Preferences();
+    await prefs.load();
+    final state = AppState(prefs);
+    const port = FakePort(0, 'eeg', 500, [
+      FakeChannel('ch1', 24, oneLsb: 1),
+      FakeChannel('ch2', 24, oneLsb: 1),
+      FakeChannel('ch3', 24, oneLsb: 1),
+    ]);
+    final device = FakeHyperscanner(
+      ports: [port],
+      samples: [
+        for (var i = 0; i < 500; i++) port.encode(i, [i, -i, 0]),
+      ],
+    );
+    final live = await LiveSession.connect(device, 'fake');
+    state.attachLive(live);
+    for (var i = 0; i < 100 && state.tabs.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final s = state.tabs.single.controller.settings;
+    expect(s.windowS, 5);
+    expect(s.highpass, isNull); // "Off" is kept
+    expect(s.notch, 50);
+    expect(s.refMode, RefMode.channel);
+    expect(s.refChannels, {1});
+    state.dispose();
+    await live.close();
+  });
+
+  test('live processing: the reference is applied to new samples', () async {
+    const port = FakePort(0, 'eeg', 500, [
+      FakeChannel('ch1', 24, oneLsb: 1),
+      FakeChannel('ch2', 24, oneLsb: 1),
+      FakeChannel('ch3', 24, oneLsb: 1),
+    ]);
+    final device = FakeHyperscanner(
+      ports: [port],
+      samples: [
+        for (var i = 0; i < 1000; i++) port.encode(i, [100, 30, 0]),
+      ],
+    );
+    final live = await LiveSession.connect(device, 'fake');
+    for (var i = 0; i < 100 && live.now < 1.99; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final info = live.groups(const {}).first.info;
+    final src = LiveStreamSource(live, info);
+    final c = StreamController(
+      src,
+      const ViewSettings(
+        windowS: 1,
+        refMode: RefMode.channel,
+        refChannels: {1},
+        baseline: false,
+      ),
+    )..active = true;
+    for (var i = 0; i < 50 && c.data == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final st = c.data!.stats;
+    expect(st[0].mean, closeTo(70, 1e-6));
+    expect(st[1].mean, closeTo(0, 1e-6));
+    expect(st[2].mean, closeTo(-30, 1e-6));
+    c.dispose();
+    await live.close();
   });
 }

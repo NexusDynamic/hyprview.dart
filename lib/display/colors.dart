@@ -13,6 +13,10 @@ Color channelColor(int index, int count, {required bool dark}) {
 
 const badChannelColor = Color(0xFF969696);
 
+/// Quality flags (as in the Python live viewer).
+const flagWarnColor = Color(0xFFFFC800);
+const flagBadColor = Color(0xFFFF3030);
+
 // Viridis at 9 stops (matplotlib), interpolated linearly.
 const _viridis = [
   Color(0xFF440154),

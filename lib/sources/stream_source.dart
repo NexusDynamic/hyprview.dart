@@ -53,12 +53,19 @@ abstract class StreamSource {
 /// The processing a tab asks for, from its settings.
 HsDerivedSpec derivedSpec(StreamInfo info, ViewSettings s, List<int> lanes) {
   if (info.irregular) return HsDerivedSpec.none;
-  final reference = info.canReference && s.reference;
+  final mode = info.canReference ? s.refMode : RefMode.recorded;
+  final average = mode == RefMode.average;
+  final refs = s.refChannels.toList()..sort();
   return HsDerivedSpec(
     highpass: info.filterable ? s.highpass ?? 0 : 0,
     notch: info.filterable ? s.notch ?? 0 : 0,
-    averageReference: reference,
-    exclude: reference ? s.bad : const {},
+    averageReference: average,
+    exclude: average ? s.bad : const {},
+    referenceOf: switch (mode) {
+      RefMode.channel when refs.isNotEmpty => [refs.first],
+      RefMode.subset when refs.isNotEmpty => refs,
+      _ => null,
+    },
     meanOf: s.mean && info.canMean
         ? [
             for (final c in lanes)

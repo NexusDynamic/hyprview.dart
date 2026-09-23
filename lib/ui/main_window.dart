@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../model/view_settings.dart';
 import '../platform/files.dart';
 import '../settings/prefs.dart';
 import '../sources/file_session.dart';
@@ -11,6 +12,7 @@ import '../sources/live_session.dart';
 import 'app_state.dart';
 import 'dialogs/dialogs.dart';
 import 'panel/controls_panel.dart';
+import 'panel/quick_bar.dart';
 import 'plot/overview_strip.dart';
 import 'plot/stream_plot.dart';
 import 'plot/trace_painter.dart';
@@ -19,7 +21,7 @@ import 'widgets/widgets.dart';
 
 /// Narrower than this, the controls panel moves into a bottom sheet and the
 /// menu bar into an app bar.
-const _narrow = 760.0;
+const _narrow = narrowWidth;
 
 bool get _isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -193,13 +195,6 @@ class _MainWindowState extends State<MainWindow> {
                       ),
                   ],
                 ),
-                floatingActionButton: narrow && app.currentTab != null
-                    ? FloatingActionButton.small(
-                        tooltip: 'Controls',
-                        onPressed: () => _showPanelSheet(app.currentTab!),
-                        child: const Icon(Icons.tune),
-                      )
-                    : null,
               ),
             ),
           ),
@@ -488,7 +483,7 @@ class _MainWindowState extends State<MainWindow> {
   Widget _tabStrip() {
     final theme = Theme.of(context);
     return Container(
-      height: 36,
+      height: touchPlatform ? 44 : 36,
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: theme.dividerColor)),
       ),
@@ -531,8 +526,10 @@ class _MainWindowState extends State<MainWindow> {
                         ),
                       ),
                       IconButton(
-                        iconSize: 14,
-                        visualDensity: VisualDensity.compact,
+                        iconSize: touchPlatform ? 18 : 14,
+                        visualDensity: touchPlatform
+                            ? VisualDensity.standard
+                            : VisualDensity.compact,
                         tooltip: 'Close',
                         onPressed: () => app.closeTab(i),
                         icon: const Icon(Icons.close),
@@ -558,8 +555,18 @@ class _MainWindowState extends State<MainWindow> {
   Widget _tabView(TabEntry tab, bool narrow) {
     final c = tab.controller;
     final style = _style(context);
+    final showPanel = !narrow && prefs.panelVisible;
     final plot = Column(
       children: [
+        QuickBar(
+          key: ObjectKey(c),
+          controller: c,
+          trailing: IconButton(
+            tooltip: showPanel ? 'Hide controls' : 'All controls',
+            onPressed: narrow ? () => _showPanelSheet(tab) : _togglePanel,
+            icon: Icon(showPanel ? Icons.chevron_right : Icons.tune),
+          ),
+        ),
         Expanded(
           child: StreamPlot(key: ObjectKey(c), controller: c, style: style),
         ),
@@ -567,12 +574,12 @@ class _MainWindowState extends State<MainWindow> {
         if (!c.live) _scrollRow(c),
       ],
     );
-    if (narrow || !prefs.panelVisible) return plot;
+    if (!showPanel) return plot;
     return Row(
       children: [
         Expanded(child: plot),
         const VerticalDivider(width: 1),
-        SizedBox(width: 300, child: _panel(tab)),
+        SizedBox(width: 320, child: _panel(tab)),
       ],
     );
   }
@@ -586,14 +593,25 @@ class _MainWindowState extends State<MainWindow> {
       _decoderSettings(tab.controller);
       app.rememberDecoded(tab.controller);
     },
+    onSaveDefaults: () => _saveDefaults(tab),
   );
+
+  /// Make a tab's settings what new tabs of its kind start with.
+  Future<void> _saveDefaults(TabEntry tab) async {
+    final c = tab.controller;
+    prefs.defaults = {
+      ...prefs.defaults,
+      c.info.kind: KindDefaults.of(c.settings, c.info.labels),
+    };
+    await prefs.save();
+  }
 
   void _showPanelSheet(TabEntry tab) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (context) => SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.6,
+      height: MediaQuery.sizeOf(context).height * 0.7,
       child: _panel(tab),
     ),
   );

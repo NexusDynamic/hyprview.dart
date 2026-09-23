@@ -13,7 +13,11 @@ import 'package:hyprview/model/view_settings.dart';
 import 'package:hyprview/platform/files.dart';
 import 'package:hyprview/settings/prefs.dart';
 import 'package:hyprview/ui/app_state.dart';
+import 'package:hyprview/ui/dialogs/dialogs.dart';
+import 'package:hyprview/ui/plot/stream_plot.dart';
+import 'package:hyprview/ui/plot/trace_painter.dart';
 import 'package:hyprview/ui/main_window.dart';
+import 'package:hyprview/ui/panel/controls_panel.dart';
 
 /// Real fonts, so screenshots are readable.
 Future<void> _loadFonts() async {
@@ -73,9 +77,13 @@ Future<void> _settle(
   }
 }
 
-Future<AppState> _app(WidgetTester tester, List<String> files) async {
+Future<AppState> _app(
+  WidgetTester tester,
+  List<String> files, {
+  Size size = const Size(1400, 860),
+}) async {
   await tester.runAsync(_loadFonts);
-  tester.view.physicalSize = const Size(1400, 860);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final prefs = Preferences();
@@ -150,6 +158,107 @@ void main() {
     });
   });
 
+  Future<void> closeFiles(WidgetTester tester, AppState state) =>
+      tester.runAsync(() async {
+        for (final f in [...state.files]) {
+          await f.close();
+        }
+      });
+
+  Future<AppState> smallEeg(WidgetTester tester, {Size? size}) async {
+    final state = await _app(tester, [
+      'test/fixtures/small.hsd',
+    ], size: size ?? const Size(1400, 860));
+    await _settle(
+      tester,
+      () =>
+          state.tabs.isNotEmpty &&
+          state.currentTab!.controller.settled &&
+          state.currentTab!.controller.data != null,
+    );
+    return state;
+  }
+
+  testWidgets('filters can be turned off from the menus', (tester) async {
+    final state = await smallEeg(tester);
+    final c = state.currentTab!.controller;
+    expect(c.settings.highpass, 0.5); // EEG default
+    // Quick bar chip.
+    await tester.tap(find.text('HP 0.5 Hz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Off').last);
+    await tester.pumpAndSettle();
+    expect(c.settings.highpass, isNull);
+    expect(find.text('HP Off'), findsOneWidget);
+
+    // The notch presets in the Signal tab of the panel.
+    c.update(c.settings.copyWith(notch: () => 50));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Signal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Presets').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Off').last);
+    await tester.pumpAndSettle();
+    expect(c.settings.notch, isNull);
+    await closeFiles(tester, state);
+  });
+
+  testWidgets('tapping a channel name excludes it; the menu references', (
+    tester,
+  ) async {
+    final state = await smallEeg(tester);
+    final c = state.currentTab!.controller;
+    final rect = tester.getRect(find.byType(StreamPlot));
+    final geo = PlotGeometry(rect.size, c.lanes.length);
+    final label = rect.topLeft + Offset(40, geo.laneCentre(0));
+    await tester.tapAt(label);
+    await tester.pump();
+    expect(c.settings.bad, {c.lanes[0]});
+    await tester.tapAt(label);
+    await tester.pump();
+    expect(c.settings.bad, isEmpty);
+
+    await tester.longPressAt(rect.topLeft + Offset(300, geo.laneCentre(2)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Reference to'));
+    await tester.pumpAndSettle();
+    expect(c.settings.refMode, RefMode.channel);
+    expect(c.settings.refChannels, {c.lanes[2]});
+    await _settle(tester, () => c.settled);
+    await closeFiles(tester, state);
+  });
+
+  testWidgets('a phone-sized screen: nothing overflows', (tester) async {
+    final state = await smallEeg(tester, size: const Size(360, 780));
+    await _screenshot(tester, 'narrow_plot');
+    await tester.tap(find.byTooltip('All controls'));
+    await tester.pumpAndSettle();
+    for (final tab in ['Channels', 'Signal', 'Display']) {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      await _screenshot(tester, 'narrow_panel_${tab.toLowerCase()}');
+    }
+    Navigator.of(tester.element(find.byType(ControlsPanel))).pop();
+    await tester.pumpAndSettle();
+
+    showPreferences(tester.element(find.byType(MainWindow)), state.prefs);
+    await tester.pumpAndSettle();
+    expect(find.text('New tabs start with'), findsOneWidget);
+    await _screenshot(tester, 'narrow_preferences');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+
+    showPortSetup(tester.element(find.byType(MainWindow)), [
+      for (final f in state.files) ...f.ports,
+    ], const {});
+    await tester.pumpAndSettle();
+    await _screenshot(tester, 'narrow_ports');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await closeFiles(tester, state);
+  });
+
   final big = Platform.environment['BIG_HSD'];
   testWidgets('a large recording', (tester) async {
     final state = await _app(tester, [big!]);
@@ -180,7 +289,7 @@ void main() {
         colour: ColourMode.power,
         powerStyle: PowerStyle.both,
         powerMetric: 'alpha',
-        reference: true,
+        refMode: RefMode.average,
       ),
     );
     await _settle(

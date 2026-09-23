@@ -3,49 +3,6 @@ import 'dart:typed_data';
 
 import 'package:libhyperscanner/libhyperscanner.dart';
 
-/// Apply [spec] to [cols] (one list per channel, evenly spaced at [rate])
-/// with causal filters, as for live data. Returns the processed columns,
-/// plus the mean trace if asked for.
-List<Float64List> applyCausal(
-  List<Float64List> cols,
-  double rate,
-  HsDerivedSpec spec,
-) {
-  if (spec.averageReference) averageReference(cols, exclude: spec.exclude);
-  if (spec.filters) {
-    final sos = Sos.display(rate, highpass: spec.highpass, notch: spec.notch);
-    final filter = SosStreamFilter(sos, cols.length);
-    for (var c = 0; c < cols.length; c++) {
-      final col = cols[c];
-      var s = 0;
-      while (s < col.length && col[s].isNaN) {
-        s++;
-      }
-      var e = col.length;
-      while (e > s && col[e - 1].isNaN) {
-        e--;
-      }
-      filter.process(c, col, from: s, to: e);
-    }
-  }
-  final meanOf = spec.meanOf;
-  if (meanOf == null || cols.isEmpty) return cols;
-  final n = cols.first.length;
-  final mean = Float64List(n);
-  for (var i = 0; i < n; i++) {
-    var sum = 0.0;
-    var count = 0;
-    for (final c in meanOf) {
-      final v = cols[c][i];
-      if (v.isNaN) continue;
-      sum += v;
-      count++;
-    }
-    mean[i] = count == 0 ? double.nan : sum / count;
-  }
-  return [...cols, mean];
-}
-
 HsStats columnStats(List<double> x, [int from = 0, int? to]) {
   to ??= x.length;
   final s = HsStats();

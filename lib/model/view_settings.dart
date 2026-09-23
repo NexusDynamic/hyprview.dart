@@ -20,6 +20,18 @@ enum PowerStyle {
   const PowerStyle(this.label);
 }
 
+/// What the channels are referenced to.
+enum RefMode {
+  recorded('As recorded', 'As recorded'),
+  average('Average of good channels', 'Avg'),
+  channel('One channel', 'Ch'),
+  subset('Mean of chosen channels', 'Set');
+
+  final String label;
+  final String short;
+  const RefMode(this.label, this.short);
+}
+
 const highpassPresets = <double?>[null, 0.1, 0.5, 1, 5, 10, 20];
 const notchPresets = <double?>[null, 50, 60];
 
@@ -34,8 +46,10 @@ class ViewSettings {
   final Set<int> bad;
   final bool baseline;
 
-  /// Average reference over the good channels.
-  final bool reference;
+  /// Re-referencing: average of the good channels, or the mean of
+  /// [refChannels].
+  final RefMode refMode;
+  final Set<int> refChannels;
 
   /// One trace: the mean of the shown good channels.
   final bool mean;
@@ -55,7 +69,8 @@ class ViewSettings {
     this.hidden = const {},
     this.bad = const {},
     this.baseline = true,
-    this.reference = false,
+    this.refMode = RefMode.recorded,
+    this.refChannels = const {},
     this.mean = false,
     this.highpass,
     this.notch,
@@ -72,7 +87,8 @@ class ViewSettings {
     Set<int>? hidden,
     Set<int>? bad,
     bool? baseline,
-    bool? reference,
+    RefMode? refMode,
+    Set<int>? refChannels,
     bool? mean,
     double? Function()? highpass,
     double? Function()? notch,
@@ -87,7 +103,8 @@ class ViewSettings {
     hidden: hidden ?? this.hidden,
     bad: bad ?? this.bad,
     baseline: baseline ?? this.baseline,
-    reference: reference ?? this.reference,
+    refMode: refMode ?? this.refMode,
+    refChannels: refChannels ?? this.refChannels,
     mean: mean ?? this.mean,
     highpass: highpass != null ? highpass() : this.highpass,
     notch: notch != null ? notch() : this.notch,
@@ -102,7 +119,17 @@ class ViewSettings {
   ViewSettings validFor(StreamInfo info) {
     var s = this;
     if (!info.badChannels) s = s.copyWith(bad: const {});
-    if (!info.canReference) s = s.copyWith(reference: false);
+    if (!info.canReference) {
+      s = s.copyWith(refMode: RefMode.recorded, refChannels: const {});
+    } else {
+      final refs = {
+        for (final c in s.refChannels)
+          if (c < info.channelCount) c,
+      };
+      if (refs.length != s.refChannels.length) {
+        s = s.copyWith(refChannels: refs);
+      }
+    }
     if (!info.canMean) s = s.copyWith(mean: false);
     if (!info.filterable) {
       s = s.copyWith(
@@ -122,7 +149,11 @@ class KindDefaults {
   final double scale;
   final double? highpass;
   final double? notch;
-  final bool reference;
+  final RefMode refMode;
+
+  /// Labels of the reference channels (channel numbers differ between
+  /// devices and port setups).
+  final List<String> refLabels;
 
   const KindDefaults({
     this.windowS = 10,
@@ -130,8 +161,42 @@ class KindDefaults {
     this.scale = 100,
     this.highpass,
     this.notch,
-    this.reference = false,
+    this.refMode = RefMode.recorded,
+    this.refLabels = const [],
   });
+
+  /// The defaults a tab's current [s] would give ([labels] are its
+  /// channel labels).
+  factory KindDefaults.of(ViewSettings s, List<String> labels) => KindDefaults(
+    windowS: s.windowS,
+    scaleMode: s.scaleMode,
+    scale: s.scale,
+    highpass: s.highpass,
+    notch: s.notch,
+    refMode: s.refMode,
+    refLabels: [
+      for (final c in s.refChannels.toList()..sort())
+        if (c < labels.length) labels[c],
+    ],
+  );
+
+  KindDefaults copyWith({
+    double? windowS,
+    ScaleMode? scaleMode,
+    double? scale,
+    double? Function()? highpass,
+    double? Function()? notch,
+    RefMode? refMode,
+    List<String>? refLabels,
+  }) => KindDefaults(
+    windowS: windowS ?? this.windowS,
+    scaleMode: scaleMode ?? this.scaleMode,
+    scale: scale ?? this.scale,
+    highpass: highpass != null ? highpass() : this.highpass,
+    notch: notch != null ? notch() : this.notch,
+    refMode: refMode ?? this.refMode,
+    refLabels: refLabels ?? this.refLabels,
+  );
 
   static const factory = {
     Kind.eeg: KindDefaults(highpass: 0.5),
@@ -141,14 +206,29 @@ class KindDefaults {
     Kind.other: KindDefaults(scaleMode: ScaleMode.perChannel),
   };
 
-  ViewSettings toSettings() => ViewSettings(
-    windowS: windowS,
-    scaleMode: scaleMode,
-    scale: scale,
-    highpass: highpass,
-    notch: notch,
-    reference: reference,
-  );
+  /// Settings for a new tab whose channels have [labels].
+  ViewSettings toSettings([List<String> labels = const []]) {
+    final refs = {
+      for (final l in refLabels)
+        if (labels.contains(l)) labels.indexOf(l),
+    };
+    // A channel reference that is not in this stream falls back to the
+    // recorded one.
+    final mode =
+        (refMode == RefMode.channel || refMode == RefMode.subset) &&
+            refs.isEmpty
+        ? RefMode.recorded
+        : refMode;
+    return ViewSettings(
+      windowS: windowS,
+      scaleMode: scaleMode,
+      scale: scale,
+      highpass: highpass,
+      notch: notch,
+      refMode: mode,
+      refChannels: refs,
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'window_s': windowS,
@@ -156,7 +236,8 @@ class KindDefaults {
     'scale': scale,
     'highpass': highpass,
     'notch': notch,
-    'reference': reference,
+    'ref_mode': refMode.name,
+    'ref_labels': refLabels,
   };
 
   static KindDefaults fromJson(Map<String, Object?> j, KindDefaults fallback) =>
@@ -173,7 +254,21 @@ class KindDefaults {
         notch: j.containsKey('notch')
             ? (j['notch'] as num?)?.toDouble()
             : fallback.notch,
-        reference: j['reference'] as bool? ?? fallback.reference,
+        refMode: switch (j['ref_mode']) {
+          final String m => RefMode.values.firstWhere(
+            (r) => r.name == m,
+            orElse: () => fallback.refMode,
+          ),
+          // Saved by versions with only the average reference.
+          _ => switch (j['reference']) {
+            true => RefMode.average,
+            false => RefMode.recorded,
+            _ => fallback.refMode,
+          },
+        },
+        refLabels: [
+          for (final l in (j['ref_labels'] as List?) ?? const []) '$l',
+        ],
       );
 }
 

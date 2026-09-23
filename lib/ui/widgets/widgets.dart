@@ -1,9 +1,16 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../display/scale.dart';
 import '../../model/view_settings.dart';
+
+/// Whether the app runs on a touch-first platform (phones and tablets),
+/// where controls need bigger targets.
+bool get touchPlatform =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 /// A foldable section of the controls panel.
 class Section extends StatefulWidget {
@@ -203,6 +210,15 @@ class _HzFieldState extends State<HzField> {
     }
   }
 
+  /// A preset from the menu. Called directly by the menu item: a
+  /// PopupMenuButton would treat the "Off" preset (null) as a cancel.
+  void _pick(double? v) {
+    _focus.unfocus();
+    setState(() => _error = null);
+    _text.text = formatHz(v);
+    widget.onChanged(v);
+  }
+
   @override
   Widget build(BuildContext context) {
     return TextField(
@@ -213,17 +229,19 @@ class _HzFieldState extends State<HzField> {
         isDense: true,
         errorText: _error,
         border: const OutlineInputBorder(),
-        suffixIcon: PopupMenuButton<double?>(
-          icon: const Icon(Icons.arrow_drop_down),
-          tooltip: 'Presets',
-          onSelected: (v) {
-            _text.text = formatHz(v);
-            widget.onChanged(v);
-          },
-          itemBuilder: (_) => [
+        suffixIcon: MenuAnchor(
+          menuChildren: [
             for (final p in widget.presets)
-              PopupMenuItem(value: p, child: Text(formatHz(p))),
+              MenuItemButton(
+                onPressed: () => _pick(p),
+                child: Text(formatHz(p)),
+              ),
           ],
+          builder: (context, menu, _) => IconButton(
+            icon: const Icon(Icons.arrow_drop_down),
+            tooltip: 'Presets',
+            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          ),
         ),
       ),
       onSubmitted: _submit,
@@ -235,6 +253,120 @@ class _HzFieldState extends State<HzField> {
       },
     );
   }
+}
+
+/// A chip showing a value that opens a menu of choices, e.g. "HP 0.5 Hz".
+/// [custom] adds a "Custom…" entry that asks for a value.
+class ChipMenu<T> extends StatelessWidget {
+  final String label;
+  final String? tooltip;
+  final IconData? icon;
+  final List<(String, T)> choices;
+  final T? selected;
+  final ValueChanged<T> onSelected;
+  final Future<void> Function()? custom;
+
+  /// Extra entries after the choices (e.g. actions).
+  final List<Widget> extra;
+
+  const ChipMenu({
+    super.key,
+    required this.label,
+    required this.choices,
+    required this.onSelected,
+    this.selected,
+    this.tooltip,
+    this.icon,
+    this.custom,
+    this.extra = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      menuChildren: [
+        for (final (text, value) in choices)
+          MenuItemButton(
+            leadingIcon: Icon(value == selected ? Icons.check : null, size: 18),
+            onPressed: () => onSelected(value),
+            child: Text(text),
+          ),
+        if (custom != null)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.edit, size: 18),
+            onPressed: custom,
+            child: const Text('Custom…'),
+          ),
+        ...extra,
+      ],
+      builder: (context, menu, _) => Tooltip(
+        message: tooltip ?? '',
+        child: ActionChip(
+          avatar: icon == null ? null : Icon(icon, size: 18),
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
+          ),
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ask for a number, e.g. a custom frequency; null if cancelled. [parse]
+/// turns the text into the value or throws [FormatException].
+Future<T?> askValue<T>(
+  BuildContext context, {
+  required String title,
+  required String initial,
+  required T Function(String) parse,
+  String? suffix,
+  String? hint,
+}) async {
+  final text = TextEditingController(text: initial);
+  String? error;
+  final result = await showDialog<(T,)>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        void submit() {
+          try {
+            Navigator.pop(context, (parse(text.text),));
+          } on FormatException {
+            setState(() => error = 'Not a valid value');
+          }
+        }
+
+        return AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: text,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              suffixText: suffix,
+              helperText: hint,
+              errorText: error,
+            ),
+            onSubmitted: (_) => submit(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(onPressed: submit, child: const Text('OK')),
+          ],
+        );
+      },
+    ),
+  );
+  text.dispose();
+  return result?.$1;
 }
 
 /// The dashed outline and message shown while files are dragged over the

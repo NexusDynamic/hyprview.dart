@@ -184,9 +184,7 @@ class AppState extends ChangeNotifier {
         transport,
         port.description.isEmpty ? port.id : port.description,
       );
-      live = session;
-      session.addListener(() => _onLiveChanged(session));
-      setStatus(session.describe());
+      attachLive(session);
       await refreshPorts();
     } catch (e) {
       error = 'Could not connect: $e';
@@ -195,6 +193,13 @@ class AppState extends ChangeNotifier {
       connecting = false;
       notifyListeners();
     }
+  }
+
+  /// Show a connected [session] (tabs appear as its ports send data).
+  void attachLive(LiveSession session) {
+    live = session;
+    session.addListener(() => _onLiveChanged(session));
+    setStatus(session.describe());
   }
 
   void _onLiveChanged(LiveSession session) {
@@ -277,9 +282,11 @@ class AppState extends ChangeNotifier {
     final StreamSource source = session is FileSession
         ? FileStreamSource(session, g.info)
         : LiveStreamSource(session as LiveSession, g.info);
-    var settings = (prefs.defaults[g.info.kind] ?? const KindDefaults())
-        .toSettings();
     final labels = g.info.labels;
+    // Settings the tab had earlier in this session win over the defaults
+    // from Preferences.
+    var settings = (prefs.defaults[g.info.kind] ?? const KindDefaults())
+        .toSettings(labels);
     final remembered = _remembered[_rememberKey(session, g)];
     if (remembered != null) {
       Set<int> map(Set<int> s) => {
@@ -292,6 +299,7 @@ class AppState extends ChangeNotifier {
       settings = r.copyWith(
         hidden: map(r.hidden),
         bad: map(r.bad),
+        refChannels: map(r.refChannels),
         decoded: map(r.decoded),
       );
     } else if (g.info.kind == Kind.event || g.info.irregular) {

@@ -89,7 +89,7 @@ class TracePainter extends CustomPainter {
   final StreamController c;
   final PlotStyle style;
 
-  TracePainter(this.c, this.style) : super(repaint: c);
+  TracePainter(this.c, this.style) : super(repaint: c.repaint);
 
   static final Map<String, TextPainter> _labels = {};
 
@@ -243,14 +243,23 @@ class TracePainter extends CustomPainter {
     bool mean,
   ) {
     final info = c.info;
+    final s = c.settings;
+    final refs = s.refMode == RefMode.channel
+        ? s.refChannels.take(1).toSet()
+        : s.refMode == RefMode.subset
+        ? s.refChannels
+        : const <int>{};
+    final dot = Paint();
     for (var lane = 0; lane < lanes.length; lane++) {
       final ch = lanes[lane];
       final String label;
       if (mean) {
         label = 'Mean (${c.averaged.length} ch)';
       } else {
-        final bad = c.settings.bad.contains(ch);
-        label = '${bad ? '✕ ' : ''}${info.labels[ch]}';
+        final bad = s.bad.contains(ch);
+        label =
+            '${bad ? '✕ ' : ''}${info.labels[ch]}'
+            '${refs.contains(ch) ? ' (ref)' : ''}';
       }
       final color = mean ? style.foreground : c.laneColor(ch, dark: style.dark);
       final tp = _text(label, color, size: 11);
@@ -259,6 +268,12 @@ class TracePainter extends CustomPainter {
         canvas,
         Offset(PlotGeometry.leftAxis - tp.width - 8, y - tp.height / 2),
       );
+      // Quality flag: a dot at the left edge.
+      if (mean) continue;
+      final flag = c.qualityOf(ch).flag;
+      if (flag == HsChannelFlag.ok) continue;
+      dot.color = flag == HsChannelFlag.bad ? flagBadColor : flagWarnColor;
+      canvas.drawCircle(Offset(7, y), 4, dot);
     }
   }
 

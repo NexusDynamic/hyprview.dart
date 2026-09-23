@@ -56,7 +56,7 @@ class _OverviewPainter extends CustomPainter {
   final StreamController c;
   final PlotStyle style;
 
-  _OverviewPainter(this.c, this.style) : super(repaint: c);
+  _OverviewPainter(this.c, this.style) : super(repaint: c.repaint);
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -19,14 +19,22 @@ the PySide6 `hyperscanner-viewer`, without LSL.
 - **Display** (as in the Python viewer):
   - stacked lanes; fixed, auto (shared) or per-channel amplitude scaling on
     the 1-2-5 series; baseline removal; a scale bar;
-  - show, hide or mark channels as bad; average reference over the good
-    channels; a mean-of-channels trace;
+  - show, hide or exclude (bad) channels; reference as recorded, to the
+    average of the good channels, to one channel, or to the mean of chosen
+    channels (e.g. linked ears); a mean-of-channels trace;
+  - channel quality: channels with much more line noise or amplitude than
+    the others, or flat ones, get a yellow or red dot; tap a channel's name
+    to leave it out of the reference, or “Exclude flagged”;
   - high-pass and notch filters, zero-phase for recordings and causal for
     live data;
   - colour by power (RMS or δ/θ/α/β/γ band) as trace colour, lane heatmap or
     both;
   - event ports drawn as steps, with Manchester trigger decoding;
   - Port setup to merge ports into tabs.
+- **Controls.** The most used settings (window, scale, filters, reference,
+  flagged channels) are chips above the plot; the rest are in the panel's
+  Display, Channels and Signal tabs (a sheet on phones). “Use as defaults”
+  makes a tab's settings what new tabs of its kind start with.
 - **Live devices.** Native serial on desktop, WebSerial in Chrome and Edge,
   USB serial on Android. Includes recording to `.hsd`: to a file on desktop,
   through the File System Access API on the web, and to app documents on
@@ -39,7 +47,8 @@ the PySide6 `hyperscanner-viewer`, without LSL.
 | Wheel | Amplitude scale |
 | Ctrl + wheel, pinch | Time window |
 | Shift + wheel, sideways scroll, drag | Scroll through time |
-| Right-click or long-press a trace | Hide it or mark it bad |
+| Click or tap a channel name | Exclude it (bad channel) or include it |
+| Right-click or long-press a trace | Hide, exclude, or reference to it |
 | ← / →, Page Up / Page Down, Home / End | Scroll |
 | + / − | Shorter / longer window |
 | Ctrl+O, Ctrl+B, Ctrl+W, Ctrl+Page Up/Down, F5 | Open, panel, close tab, switch tab, refresh ports |

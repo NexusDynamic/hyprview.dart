@@ -128,22 +128,33 @@ class Preferences extends ChangeNotifier {
       return; // no storage available: keep defaults
     }
     final s = _settings!;
-    themeMode = ThemeMode.values.byName(s.getString('preferences.theme'));
-    lineWidth = s.getDouble('preferences.line_width');
-    antialias = s.getBool('preferences.antialias');
-    cacheMb = s.getInt('preferences.cache_mb');
-    panelVisible = s.getBool('view.panel');
-    for (final kind in Kind.values) {
-      final raw = s.getString('defaults.${kind.name}');
-      if (raw.isEmpty) continue;
+    // Each value on its own: one that cannot be read keeps its default
+    // without losing the others.
+    void read(void Function() f) {
       try {
+        f();
+      } catch (_) {}
+    }
+
+    read(
+      () =>
+          themeMode = ThemeMode.values.byName(s.getString('preferences.theme')),
+    );
+    read(() => lineWidth = s.getDouble('preferences.line_width'));
+    read(() => antialias = s.getBool('preferences.antialias'));
+    read(() => cacheMb = s.getInt('preferences.cache_mb'));
+    read(() => panelVisible = s.getBool('view.panel'));
+    for (final kind in Kind.values) {
+      read(() {
+        final raw = s.getString('defaults.${kind.name}');
+        if (raw.isEmpty) return;
         defaults[kind] = KindDefaults.fromJson(
           jsonDecode(raw) as Map<String, Object?>,
           KindDefaults.factory[kind]!,
         );
-      } catch (_) {}
+      });
     }
-    try {
+    read(() {
       final m = jsonDecode(s.getString('files.ports')) as Map<String, Object?>;
       ports = {
         for (final e in m.entries)
@@ -152,16 +163,18 @@ class Preferences extends ChangeNotifier {
             Kind.values.byName((e.value! as Map)['kind'] as String),
           ),
       };
-    } catch (_) {}
-    manchester = ManchesterSettings(
-      clockHz: s.getDouble('manchester.clock_hz'),
-      order: BitOrder.values.byName(s.getString('manchester.order')),
-      preamble: s.getBool('manchester.preamble'),
+    });
+    read(
+      () => manchester = ManchesterSettings(
+        clockHz: s.getDouble('manchester.clock_hz'),
+        order: BitOrder.values.byName(s.getString('manchester.order')),
+        preamble: s.getBool('manchester.preamble'),
+      ),
     );
-    manchesterLabels = s.getStringList('manchester.labels').toSet();
-    recentFiles = List.of(s.getStringList('files.recent'));
-    lastDir = _nonEmpty(s.getString('files.last_dir'));
-    recordDir = _nonEmpty(s.getString('files.record_dir'));
+    read(() => manchesterLabels = s.getStringList('manchester.labels').toSet());
+    read(() => recentFiles = List.of(s.getStringList('files.recent')));
+    read(() => lastDir = _nonEmpty(s.getString('files.last_dir')));
+    read(() => recordDir = _nonEmpty(s.getString('files.record_dir')));
     notifyListeners();
   }
 

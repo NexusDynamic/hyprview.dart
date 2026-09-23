@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'settings/prefs.dart';
 import 'ui/app_state.dart';
 import 'ui/main_window.dart';
+import 'ui/widgets/widgets.dart';
 
 /// Opens the .hsd files given on the command line (desktop).
 Future<void> main(List<String> args) async {
@@ -11,6 +12,11 @@ Future<void> main(List<String> args) async {
   await prefs.load();
   runApp(HyprviewApp(prefs: prefs, files: args));
 }
+
+/// Compact controls with a mouse; full-size touch targets on phones and
+/// tablets.
+VisualDensity get _density =>
+    touchPlatform ? VisualDensity.standard : VisualDensity.compact;
 
 class HyprviewApp extends StatefulWidget {
   final Preferences prefs;
@@ -41,12 +47,12 @@ class _HyprviewAppState extends State<HyprviewApp> {
         themeMode: widget.prefs.themeMode,
         theme: ThemeData(
           colorSchemeSeed: const Color(0xFF2C728E),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _density,
         ),
         darkTheme: ThemeData(
           colorSchemeSeed: const Color(0xFF2C728E),
           brightness: Brightness.dark,
-          visualDensity: VisualDensity.compact,
+          visualDensity: _density,
         ),
         home: MainWindow(
           state: _state,

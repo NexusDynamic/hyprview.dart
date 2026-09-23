@@ -323,12 +323,10 @@ packages:
   libhyperscanner:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "v0.2.0"
-      resolved-ref: aba7bae49962775ed0ace66a996fd94bccc9df9f
-      url: "https://gitlab.au.dk/zeyus/libhyperscanner.dart.git"
-    source: git
-    version: "0.2.0"
+      path: "../libhyperscanner"
+      relative: true
+    source: path
+    version: "0.3.0"
   lints:
     dependency: transitive
     description:
@@ -506,7 +504,7 @@ packages:
     source: hosted
     version: "1.1.1"
   shared_preferences:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: shared_preferences
       sha256: c3025c5534b01739267eb7d76959bbc25a6d10f6988e1c2a3036940133dd10bf
@@ -641,10 +639,10 @@ packages:
     dependency: transitive
     description:
       name: vector_math
-      sha256: "1d774bbdf6b72a0b12122fc1560c9c2d2a67db5a4a4cc2bd8a5c990ab20e3188"
+      sha256: "92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d"
       url: "https://pub.dev"
     source: hosted
-    version: "2.4.0"
+    version: "2.4.3"
   vm_service:
     dependency: transitive
     description:

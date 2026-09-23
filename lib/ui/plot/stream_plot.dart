@@ -4,7 +4,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:libhyperscanner/libhyperscanner.dart';
+
 import '../../model/stream_info.dart';
+import '../../model/view_settings.dart';
 import '../stream_controller.dart';
 import 'trace_painter.dart';
 
@@ -13,7 +16,8 @@ import 'trace_painter.dart';
 /// - wheel: amplitude scale (1-2-5 steps)
 /// - Ctrl + wheel, pinch: time window
 /// - Shift + wheel, sideways scroll, drag: scroll through time
-/// - right-click or long-press a trace: hide it or mark it bad
+/// - tap a channel's label: exclude it (bad channel) or include it again
+/// - right-click or long-press a trace: hide, exclude, reference to it
 class StreamPlot extends StatefulWidget {
   final StreamController controller;
   final PlotStyle style;
@@ -84,6 +88,15 @@ class _StreamPlotState extends State<StreamPlot> {
     }
   }
 
+  /// A tap on a channel's label excludes it (or includes it again).
+  void _labelTap(Offset local) {
+    if (c.meanMode || !c.info.badChannels) return;
+    if (local.dx > PlotGeometry.leftAxis) return;
+    final lane = _geo.laneAt(local.dy);
+    if (lane == null) return;
+    c.toggleExcluded(c.lanes[lane]);
+  }
+
   Future<void> _laneMenu(Offset local, Offset global) async {
     if (c.meanMode) return;
     final lane = _geo.laneAt(local.dy);
@@ -95,6 +108,8 @@ class _StreamPlotState extends State<StreamPlot> {
     final bad = s.bad.contains(ch);
     final isEvent = info.kind == Kind.event || info.irregular;
     final decoded = s.decoded.contains(ch);
+    final q = c.qualityOf(ch);
+    final refs = s.refMode == RefMode.subset ? s.refChannels : const <int>{};
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -104,12 +119,27 @@ class _StreamPlotState extends State<StreamPlot> {
         global.dy,
       ),
       items: [
+        if (q.flag != HsChannelFlag.ok)
+          PopupMenuItem(enabled: false, child: Text('$label: ${q.reason}')),
         PopupMenuItem(value: 'hide', child: Text('Hide $label')),
         if (info.badChannels)
           PopupMenuItem(
             value: 'bad',
-            child: Text(bad ? '$label is not bad' : 'Mark $label as bad'),
+            child: Text(
+              bad ? 'Include $label again' : 'Exclude $label (bad channel)',
+            ),
           ),
+        if (info.canReference) ...[
+          PopupMenuItem(value: 'ref', child: Text('Reference to $label')),
+          PopupMenuItem(
+            value: 'refset',
+            child: Text(
+              refs.contains(ch)
+                  ? 'Remove $label from reference set'
+                  : 'Add $label to reference set',
+            ),
+          ),
+        ],
         if (isEvent)
           PopupMenuItem(
             value: 'decode',
@@ -123,9 +153,11 @@ class _StreamPlotState extends State<StreamPlot> {
       case 'hide':
         c.update(s.copyWith(hidden: {...s.hidden, ch}));
       case 'bad':
-        c.update(
-          s.copyWith(bad: bad ? ({...s.bad}..remove(ch)) : {...s.bad, ch}),
-        );
+        c.toggleExcluded(ch);
+      case 'ref':
+        c.useAsReference(ch);
+      case 'refset':
+        c.toggleInReferenceSet(ch);
       case 'decode':
         c.update(
           s.copyWith(
@@ -144,7 +176,9 @@ class _StreamPlotState extends State<StreamPlot> {
       builder: (context, constraints) {
         _size = constraints.biggest;
         final width = _geo.plot.width;
-        final bins = math.max(16, (width * dpr).round());
+        // Up to 1.5 points per logical pixel: sharper gains little and
+        // costs a lot on high-density phone screens.
+        final bins = math.max(16, (width * math.min(dpr, 1.5)).round());
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) c.setBins(bins);
         });
@@ -153,6 +187,7 @@ class _StreamPlotState extends State<StreamPlot> {
           child: GestureDetector(
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
+            onTapUp: (d) => _labelTap(d.localPosition),
             onSecondaryTapUp: (d) =>
                 _laneMenu(d.localPosition, d.globalPosition),
             onLongPressStart: (d) =>

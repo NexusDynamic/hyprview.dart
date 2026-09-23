@@ -7,6 +7,9 @@ import '../../model/view_settings.dart';
 import '../../settings/prefs.dart';
 import '../widgets/widgets.dart';
 
+/// Narrower than this, dialogs use the whole screen and rows stack.
+const narrowWidth = 760.0;
+
 /// Preferences: appearance, what new tabs start with, and memory.
 Future<void> showPreferences(BuildContext context, Preferences prefs) =>
     showDialog<void>(
@@ -37,214 +40,259 @@ class _PreferencesDialogState extends State<_PreferencesDialog> {
     _defaults = Map.of(KindDefaults.factory);
   });
 
-  void _ok() {
+  Future<void> _ok() async {
     final p = widget.prefs
       ..themeMode = _theme
       ..lineWidth = _lineWidth
       ..antialias = _antialias
       ..cacheMb = _cacheMb
       ..defaults = _defaults;
-    p.save();
-    Navigator.pop(context);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await p.save();
+    } catch (e) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Could not save preferences: $e')),
+      );
+    }
+    navigator.pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AlertDialog(
-      title: const Text('Preferences'),
-      content: SizedBox(
-        width: 720,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Appearance', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+    final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Appearance', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+              ],
+              selected: {_theme},
+              onSelectionChanged: (s) => setState(() => _theme = s.first),
+            ),
+            SizedBox(
+              width: 240,
+              child: Row(
                 children: [
-                  SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('System'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('Light'),
-                      ),
-                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-                    ],
-                    selected: {_theme},
-                    onSelectionChanged: (s) => setState(() => _theme = s.first),
-                  ),
-                  SizedBox(
-                    width: 240,
-                    child: Row(
-                      children: [
-                        const Text('Line width'),
-                        Expanded(
-                          child: Slider(
-                            value: _lineWidth,
-                            min: 0.5,
-                            max: 3,
-                            divisions: 5,
-                            label: '${_lineWidth.toStringAsFixed(1)} px',
-                            onChanged: (v) => setState(() => _lineWidth = v),
-                          ),
-                        ),
-                      ],
+                  const Text('Line width'),
+                  Expanded(
+                    child: Slider(
+                      value: _lineWidth,
+                      min: 0.5,
+                      max: 3,
+                      divisions: 5,
+                      label: '${_lineWidth.toStringAsFixed(1)} px',
+                      onChanged: (v) => setState(() => _lineWidth = v),
                     ),
                   ),
-                  FilterChip(
-                    label: const Text('Antialiasing'),
-                    selected: _antialias,
-                    onSelected: (v) => setState(() => _antialias = v),
-                  ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text('New tabs start with', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 8),
-              for (final kind in [Kind.eeg, Kind.emg, Kind.imu, Kind.other])
-                _kindRow(kind),
-              const SizedBox(height: 16),
-              Text('Memory', style: theme.textTheme.titleSmall),
-              Row(
-                children: [
-                  const Text('Decoded data cache per recording'),
-                  const SizedBox(width: 12),
-                  DropdownButton<int>(
-                    value: _cacheMb,
-                    items: [
-                      for (final mb in {
-                        64,
-                        128,
-                        256,
-                        512,
-                        1024,
-                        2048,
-                        _cacheMb,
-                      }.toList()..sort())
-                        DropdownMenuItem(value: mb, child: Text('$mb MB')),
-                    ],
-                    onChanged: (v) => setState(() => _cacheMb = v!),
-                  ),
-                ],
+            ),
+            FilterChip(
+              label: const Text('Antialiasing'),
+              selected: _antialias,
+              onSelected: (v) => setState(() => _antialias = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text('New tabs start with', style: theme.textTheme.titleSmall),
+        Text(
+          'Or use “Use as defaults” in a tab\'s Signal controls.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        for (final kind in [Kind.eeg, Kind.emg, Kind.imu, Kind.other])
+          _kindCard(kind),
+        const SizedBox(height: 16),
+        Text('Memory', style: theme.textTheme.titleSmall),
+        Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('Decoded data cache per recording'),
+            DropdownButton<int>(
+              value: _cacheMb,
+              items: [
+                for (final mb in {
+                  64,
+                  128,
+                  256,
+                  512,
+                  1024,
+                  2048,
+                  _cacheMb,
+                }.toList()..sort())
+                  DropdownMenuItem(value: mb, child: Text('$mb MB')),
+              ],
+              onChanged: (v) => setState(() => _cacheMb = v!),
+            ),
+          ],
+        ),
+        Text(
+          'Applies to recordings opened afterwards.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+    final actions = [
+      TextButton(onPressed: _restore, child: const Text('Restore defaults')),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _ok, child: const Text('OK')),
+    ];
+    if (narrow) {
+      return Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Preferences'),
+            leading: const CloseButton(),
+            actions: [TextButton(onPressed: _ok, child: const Text('Save'))],
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: body,
+          ),
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: actions,
               ),
-              Text(
-                'Applies to recordings opened afterwards.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
+            ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(onPressed: _restore, child: const Text('Restore defaults')),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(onPressed: _ok, child: const Text('OK')),
-      ],
+      );
+    }
+    return AlertDialog(
+      title: const Text('Preferences'),
+      content: SizedBox(width: 720, child: SingleChildScrollView(child: body)),
+      actions: actions,
     );
   }
 
-  Widget _kindRow(Kind kind) {
+  Widget _kindCard(Kind kind) {
     final d = _defaults[kind]!;
     void set(KindDefaults v) => setState(() => _defaults[kind] = v);
-    KindDefaults copy({
-      double? windowS,
-      ScaleMode? scaleMode,
-      double? scale,
-      double? Function()? highpass,
-      double? Function()? notch,
-      bool? reference,
-    }) => KindDefaults(
-      windowS: windowS ?? d.windowS,
-      scaleMode: scaleMode ?? d.scaleMode,
-      scale: scale ?? d.scale,
-      highpass: highpass != null ? highpass() : d.highpass,
-      notch: notch != null ? notch() : d.notch,
-      reference: reference ?? d.reference,
-    );
     final filterable = kind == Kind.eeg || kind == Kind.emg;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(width: 56, child: Text(kind.label)),
-          SizedBox(
-            width: 90,
-            child: TextFormField(
-              initialValue: formatNumber(d.windowS),
-              decoration: const InputDecoration(
-                labelText: 'Window',
-                suffixText: 's',
-                isDense: true,
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 56,
+              child: Text(
+                kind.label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              onChanged: (v) {
-                final x = double.tryParse(v.replaceAll(',', '.'));
-                if (x != null && x >= 0.5) set(copy(windowS: x));
-              },
             ),
-          ),
-          const SizedBox(width: 8),
-          DropdownButton<ScaleMode>(
-            value: d.scaleMode,
-            items: [
-              for (final m in ScaleMode.values)
-                DropdownMenuItem(value: m, child: Text(m.label)),
+            SizedBox(
+              width: 90,
+              child: TextFormField(
+                initialValue: formatNumber(d.windowS),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Window',
+                  suffixText: 's',
+                  isDense: true,
+                ),
+                onChanged: (v) {
+                  final x = double.tryParse(v.replaceAll(',', '.'));
+                  if (x != null && x >= 0.5) set(d.copyWith(windowS: x));
+                },
+              ),
+            ),
+            DropdownButton<ScaleMode>(
+              value: d.scaleMode,
+              items: [
+                for (final m in ScaleMode.values)
+                  DropdownMenuItem(value: m, child: Text(m.label)),
+              ],
+              onChanged: (m) => set(d.copyWith(scaleMode: m)),
+            ),
+            SizedBox(
+              width: 80,
+              child: TextFormField(
+                initialValue: formatNumber(d.scale),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Scale',
+                  isDense: true,
+                ),
+                onChanged: (v) {
+                  final x = double.tryParse(v.replaceAll(',', '.'));
+                  if (x != null && x > 0) set(d.copyWith(scale: x));
+                },
+              ),
+            ),
+            if (filterable) ...[
+              SizedBox(
+                width: 130,
+                child: HzField(
+                  label: 'High-pass',
+                  value: d.highpass,
+                  presets: highpassPresets,
+                  onChanged: (v) => set(d.copyWith(highpass: () => v)),
+                ),
+              ),
+              SizedBox(
+                width: 120,
+                child: HzField(
+                  label: 'Notch',
+                  value: d.notch,
+                  presets: notchPresets,
+                  onChanged: (v) => set(d.copyWith(notch: () => v)),
+                ),
+              ),
+              DropdownButton<RefMode>(
+                value: d.refMode,
+                items: [
+                  for (final m in RefMode.values)
+                    DropdownMenuItem(
+                      value: m,
+                      child: Text(switch (m) {
+                        RefMode.recorded => 'Ref: as recorded',
+                        RefMode.average => 'Ref: average',
+                        _ =>
+                          'Ref: ${d.refLabels.isEmpty ? m.label : d.refLabels.join(' + ')}',
+                      }),
+                    ),
+                ],
+                onChanged: (m) => set(d.copyWith(refMode: m)),
+              ),
+              if ((d.refMode == RefMode.channel ||
+                      d.refMode == RefMode.subset) &&
+                  d.refLabels.isEmpty)
+                const Text(
+                  'Choose the channels in a tab and use “Use as defaults”.',
+                ),
             ],
-            onChanged: (m) => set(copy(scaleMode: m)),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 80,
-            child: TextFormField(
-              initialValue: formatNumber(d.scale),
-              decoration: const InputDecoration(
-                labelText: 'Scale',
-                isDense: true,
-              ),
-              onChanged: (v) {
-                final x = double.tryParse(v.replaceAll(',', '.'));
-                if (x != null && x > 0) set(copy(scale: x));
-              },
-            ),
-          ),
-          if (filterable) ...[
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 120,
-              child: HzField(
-                label: 'High-pass',
-                value: d.highpass,
-                presets: highpassPresets,
-                onChanged: (v) => set(copy(highpass: () => v)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 110,
-              child: HzField(
-                label: 'Notch',
-                value: d.notch,
-                presets: notchPresets,
-                onChanged: (v) => set(copy(notch: () => v)),
-              ),
-            ),
-            Checkbox(
-              value: d.reference,
-              onChanged: (v) => set(copy(reference: v)),
-            ),
-            const Text('Avg ref'),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -303,78 +351,108 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
       ..sort((a, b) => portIndex(a) - portIndex(b));
     final groups = buildGroups(widget.ports, _a);
     final theme = Theme.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
+    Widget kind(StreamInfo p) => DropdownButton<Kind>(
+      value: _a[portIndex(p)]!.kind,
+      isDense: !narrow,
+      items: [
+        for (final k in Kind.values)
+          DropdownMenuItem(value: k, child: Text(k.label)),
+      ],
+      onChanged: (k) => setState(
+        () => _a[portIndex(p)] = PortAssignment(_a[portIndex(p)]!.group, k!),
+      ),
+    );
+    Widget name(StreamInfo p) => TextField(
+      controller: _names[portIndex(p)],
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: narrow ? 'Tab name' : null,
+      ),
+      onChanged: (v) => setState(
+        () => _a[portIndex(p)] = PortAssignment(
+          v.trim().isEmpty ? 'Port ${portIndex(p)}' : v.trim(),
+          _a[portIndex(p)]!.kind,
+        ),
+      ),
+    );
+    String detected(StreamInfo p) =>
+        '${p.kind.label} · '
+        '${p.irregular ? 'irregular' : '${formatNumber(p.rate)} Hz'}';
     return AlertDialog(
       title: const Text('Port setup'),
+      insetPadding: narrow
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       content: SizedBox(
         width: 640,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Table(
-                columnWidths: const {
-                  0: FixedColumnWidth(48),
-                  1: FlexColumnWidth(1.4),
-                  2: FixedColumnWidth(70),
-                  3: FixedColumnWidth(120),
-                  4: FlexColumnWidth(),
-                },
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                children: [
-                  TableRow(
-                    children: [
-                      for (final h in [
-                        'Port',
-                        'Detected',
-                        'Channels',
-                        'Signal type',
-                        'Tab name',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(h, style: theme.textTheme.labelMedium),
-                        ),
-                    ],
-                  ),
-                  for (final p in ports)
+              if (narrow)
+                for (final p in ports)
+                  Card(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Port ${portIndex(p)} · ${detected(p)} · '
+                            '${p.channelCount} ch',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                          Row(
+                            children: [
+                              kind(p),
+                              const SizedBox(width: 12),
+                              Expanded(child: name(p)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+              else
+                Table(
+                  columnWidths: const {
+                    0: FixedColumnWidth(48),
+                    1: FlexColumnWidth(1.4),
+                    2: FixedColumnWidth(70),
+                    3: FixedColumnWidth(120),
+                    4: FlexColumnWidth(),
+                  },
+                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  children: [
                     TableRow(
                       children: [
-                        Text('${portIndex(p)}'),
-                        Text(
-                          '${p.kind.label} · '
-                          '${p.irregular ? 'irregular' : '${formatNumber(p.rate)} Hz'}',
-                        ),
-                        Text('${p.channelCount}'),
-                        DropdownButton<Kind>(
-                          value: _a[portIndex(p)]!.kind,
-                          isDense: true,
-                          items: [
-                            for (final k in Kind.values)
-                              DropdownMenuItem(value: k, child: Text(k.label)),
-                          ],
-                          onChanged: (k) => setState(
-                            () => _a[portIndex(p)] = PortAssignment(
-                              _a[portIndex(p)]!.group,
-                              k!,
-                            ),
+                        for (final h in [
+                          'Port',
+                          'Detected',
+                          'Channels',
+                          'Signal type',
+                          'Tab name',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(h, style: theme.textTheme.labelMedium),
                           ),
-                        ),
-                        TextField(
-                          controller: _names[portIndex(p)],
-                          decoration: const InputDecoration(isDense: true),
-                          onChanged: (v) => setState(
-                            () => _a[portIndex(p)] = PortAssignment(
-                              v.trim().isEmpty
-                                  ? 'Port ${portIndex(p)}'
-                                  : v.trim(),
-                              _a[portIndex(p)]!.kind,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
-                ],
-              ),
+                    for (final p in ports)
+                      TableRow(
+                        children: [
+                          Text('${portIndex(p)}'),
+                          Text(detected(p)),
+                          Text('${p.channelCount}'),
+                          kind(p),
+                          name(p),
+                        ],
+                      ),
+                  ],
+                ),
               const SizedBox(height: 16),
               Text('Tabs', style: theme.textTheme.titleSmall),
               const SizedBox(height: 4),
@@ -476,7 +554,11 @@ const _help = [
   ('Wheel', 'Amplitude scale (1-2-5 steps)'),
   ('Ctrl + wheel, pinch', 'Time window'),
   ('Shift + wheel, sideways scroll, drag', 'Scroll through time'),
-  ('Right-click or long-press a trace', 'Hide it or mark it bad'),
+  ('Click or tap a channel name', 'Exclude it (bad channel) or include it'),
+  (
+    'Right-click or long-press a trace',
+    'Hide it, exclude it, or reference to it',
+  ),
   ('Click or drag the overview', 'Jump to that part of the recording'),
   ('← / →', 'Scroll by a tenth of the window'),
   ('Page Up / Page Down', 'Scroll by a whole window'),
