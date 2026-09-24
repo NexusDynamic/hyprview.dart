@@ -6,7 +6,9 @@ import 'package:libhyperscanner/libhyperscanner.dart';
 
 import '../lsl/lsl.dart';
 import '../model/stream_info.dart';
+import '../viewer/source.dart';
 import 'live_buffers.dart';
+import 'live_source.dart';
 import 'stream_source.dart';
 
 /// A stream received over LSL, shown in one tab.
@@ -18,7 +20,7 @@ import 'stream_source.dart';
 /// other, and a gap in the time stamps (e.g. samples lost on the network)
 /// is filled by interpolation. String streams are markers: a tick with the
 /// text at each sample.
-class LslSession extends ChangeNotifier implements LiveData {
+class LslSession extends SourceSession implements LiveData {
   final LslInlet inlet;
   final LslInletOptions options;
   late final StreamInfo info = _info(inlet);
@@ -96,7 +98,32 @@ class LslSession extends ChangeNotifier implements LiveData {
 
   String get key => info.key;
 
+  @override
   bool get closed => _closed;
+
+  @override
+  List<StreamInfo> get streams => [info];
+
+  @override
+  String get label => 'LSL';
+
+  @override
+  String get titleSuffix => error != null ? ' (error)' : '';
+
+  @override
+  String get tooltip => describe();
+
+  @override
+  bool get groupable => false;
+
+  @override
+  String get rememberKey => key;
+
+  @override
+  bool decodable(StreamInfo info) => !inlet.stream.format.isString;
+
+  @override
+  StreamSource sourceFor(StreamInfo info) => LiveStreamSource(this, info);
 
   /// No data for a while (the sender stopped or is gone).
   bool get idle => _idle;
@@ -106,6 +133,7 @@ class LslSession extends ChangeNotifier implements LiveData {
 
   int get lostSampleCount => _ring?.lost ?? 0;
 
+  @override
   String describe() => [
     'LSL ${inlet.stream.name}',
     inlet.stream.summary,
@@ -208,6 +236,7 @@ class LslSession extends ChangeNotifier implements LiveData {
     }
   }
 
+  @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;

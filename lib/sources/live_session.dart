@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
-import '../model/groups.dart';
 import '../model/stream_info.dart';
-import 'columns.dart';
+import '../viewer/source.dart';
 import 'live_buffers.dart';
+import 'live_source.dart';
 import 'stream_source.dart';
 
 export 'live_buffers.dart' show liveBufferS;
@@ -34,7 +33,7 @@ class _Counter {
 }
 
 /// A connected Hyperscanner streaming samples.
-class LiveSession extends ChangeNotifier implements LiveData {
+class LiveSession extends SourceSession implements LiveData {
   final HyperscannerSession session;
   final String portName;
   final Map<int, RegularRing> _regular = {};
@@ -47,6 +46,7 @@ class LiveSession extends ChangeNotifier implements LiveData {
   /// `sampleRefIdx` into seconds (the LSL outlet).
   void Function(SampleBlock block, double refRate)? tap;
   bool _stopped = false;
+  bool _closed = false;
   String? _error;
   DateTime? _recordingSince;
   int corruptCount = 0;
@@ -116,16 +116,39 @@ class LiveSession extends ChangeNotifier implements LiveData {
     _changes.ping();
   }
 
-  List<StreamInfo> get ports => [
+  @override
+  List<StreamInfo> get streams => [
     for (final e in _regular.entries)
       StreamInfo.port(config, e.key, channelCount: e.value.channelCount),
     for (final e in _irregular.entries)
       StreamInfo.port(config, e.key, channelCount: e.value.channelCount),
   ];
 
-  List<StreamGroup> groups(Map<int, PortAssignment> assignments) =>
-      buildGroups(ports, assignments);
+  @override
+  String get label => 'HS';
 
+  @override
+  String get titleSuffix => _stopped ? ' (stopped)' : '';
+
+  @override
+  String get tooltip => describe();
+
+  @override
+  bool get groupable => true;
+
+  @override
+  String get rememberKey => 'live';
+
+  @override
+  String get memberNoun => 'ports';
+
+  @override
+  bool get closed => _closed;
+
+  @override
+  StreamSource sourceFor(StreamInfo info) => LiveStreamSource(this, info);
+
+  @override
   String describe() {
     final d = config.device;
     return [
@@ -157,7 +180,10 @@ class LiveSession extends ChangeNotifier implements LiveData {
     notifyListeners();
   }
 
+  @override
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     if (recording) await stopRecording();
     await _sub.cancel();
     try {
@@ -187,110 +213,4 @@ class LiveSession extends ChangeNotifier implements LiveData {
   @override
   EventSamples events(int port) =>
       _irregular[port]?.events() ?? EventSamples.empty;
-}
-
-/// One tab's view of live data (a device or an LSL stream): the newest
-/// [liveBufferS] seconds.
-///
-/// Processed data (reference, filters, mean) is kept in an
-/// [HsLiveProcessor] that takes in each new sample once, so a redraw only
-/// copies the window instead of filtering it again.
-class LiveStreamSource implements StreamSource {
-  final LiveData session;
-  @override
-  final StreamInfo info;
-
-  HsLiveProcessor? _processor;
-
-  LiveStreamSource(this.session, this.info);
-
-  int get _capacity => (liveBufferS * info.rate).ceil() + 1;
-
-  /// The processor for [spec], brought up to date with the newest samples.
-  HsLiveProcessor _processed(HsDerivedSpec spec) {
-    var p = _processor;
-    if (p == null || p.spec != spec) {
-      p = _processor = HsLiveProcessor(
-        spec,
-        info.channelCount,
-        info.rate,
-        _capacity,
-      );
-    }
-    final range = session.tickRange(info.channels, info.rate);
-    if (range == null) return p;
-    final (first, end) = range;
-    var from = p.started ? math.max(p.end, first) : first;
-    from = math.max(from, end - _capacity);
-    if (end > from) {
-      final cols = session.columnsAt(info.channels, info.rate, from, end);
-      if (cols != null) p.append(cols, from);
-    }
-    return p;
-  }
-
-  /// Columns over [t0, t1) with [derived] applied, and their start time.
-  (List<Float64List>, double)? _window(
-    double t0,
-    double t1,
-    HsDerivedSpec derived,
-  ) {
-    if (info.irregular) return null;
-    final from = (t0 * info.rate).floor();
-    final to = (t1 * info.rate).ceil();
-    if (derived.isIdentity) {
-      final cols = session.columnsAt(info.channels, info.rate, from, to);
-      return cols == null ? null : (cols, from / info.rate);
-    }
-    return (_processed(derived).read(from, to), from / info.rate);
-  }
-
-  @override
-  bool get live => true;
-
-  @override
-  Listenable get changes => session.changes;
-
-  @override
-  double? get derivedProgress => null;
-
-  @override
-  bool get indexing => false;
-
-  @override
-  double get end => session.now;
-
-  @override
-  double get start => math.max(0, end - liveBufferS);
-
-  @override
-  Future<HsEnvelope?> envelope(
-    double t0,
-    double t1,
-    int bins,
-    HsDerivedSpec derived, {
-    bool binStats = false,
-  }) async {
-    final w = _window(t0, t1, derived);
-    if (w == null) return null;
-    final (cols, start) = w;
-    return envelopeOf(cols, start, info.rate, t0, t1, bins, binStats: binStats);
-  }
-
-  @override
-  Future<HsSignalWindow?> read(
-    double t0,
-    double t1,
-    HsDerivedSpec derived,
-  ) async {
-    final w = _window(t0, t1, derived);
-    if (w == null) return null;
-    final (cols, start) = w;
-    return HsSignalWindow(start, info.rate, [
-      for (final c in cols) Float32List.fromList(c),
-    ]);
-  }
-
-  @override
-  EventSamples events() => session.events(info.ports.first);
 }

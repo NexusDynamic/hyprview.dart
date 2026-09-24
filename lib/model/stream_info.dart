@@ -13,7 +13,8 @@ enum Kind {
   const Kind(this.label);
 }
 
-/// Map a Hyperscanner data type to a display kind.
+/// Map a stream type (a Hyperscanner data type, an LSL stream type) to a
+/// display kind.
 Kind kindFromType(String type) => switch (type.trim().toLowerCase()) {
   'eeg' => Kind.eeg,
   'emg' || 'exg' || 'ecg' || 'eog' => Kind.emg,
@@ -23,11 +24,15 @@ Kind kindFromType(String type) => switch (type.trim().toLowerCase()) {
 };
 
 /// Static description of a stream of multichannel samples: one port, or
-/// several ports shown together.
+/// several streams of a source shown together.
 class StreamInfo {
   /// Unique id, e.g. `hs:5` or `group:EEG:500`.
   final String key;
   final String name;
+
+  /// A short name for the stream in the labels of channels merged from
+  /// several streams, e.g. `P0` in `P0:ch1`.
+  final String tag;
   final Kind kind;
 
   /// Nominal sampling rate in Hz, 0 for irregular streams.
@@ -48,13 +53,14 @@ class StreamInfo {
   const StreamInfo({
     required this.key,
     required this.name,
+    String? tag,
     required this.kind,
     required this.rate,
     required this.labels,
     this.deviceLabels = const [],
     required this.units,
     required this.channels,
-  });
+  }) : tag = tag ?? name;
 
   int get channelCount => labels.length;
 
@@ -81,7 +87,8 @@ class StreamInfo {
   String unit([int channel = 0]) =>
       channel < units.length ? units[channel] : '';
 
-  List<int> get ports => {for (final c in channels) c.port}.toList();
+  /// Indices of the streams (e.g. ports) its channels come from.
+  List<int> get streamIndices => {for (final c in channels) c.stream}.toList();
 
   StreamInfo copyWith({
     String? name,
@@ -91,6 +98,7 @@ class StreamInfo {
   }) => StreamInfo(
     key: key,
     name: name ?? this.name,
+    tag: tag,
     kind: kind ?? this.kind,
     rate: rate,
     labels: labels ?? this.labels,
@@ -107,6 +115,7 @@ class StreamInfo {
     return StreamInfo(
       key: 'hs:$portIdx',
       name: 'Port $portIdx',
+      tag: 'P$portIdx',
       kind: kindFromType(port.dataType),
       rate: port.samplingRate.toDouble(),
       labels: [

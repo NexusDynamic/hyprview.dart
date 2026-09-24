@@ -4,7 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyprview/model/groups.dart';
 import 'package:hyprview/model/view_settings.dart';
+import 'package:hyprview/hyperscanner/hyperscanner_provider.dart';
+import 'package:hyprview/main.dart';
 import 'package:hyprview/sources/live_session.dart';
+import 'package:hyprview/sources/live_source.dart';
 import 'package:hyprview/model/stream_info.dart';
 import 'package:hyprview/settings/prefs.dart';
 import 'package:hyprview/ui/app_state.dart';
@@ -42,7 +45,7 @@ void main() {
     expect(live.now, closeTo(4, 0.01));
     expect(live.lostSampleCount, 1);
 
-    final groups = live.groups(const {});
+    final groups = buildGroups(live.streams, const {}, noun: live.memberNoun);
     expect(
       [for (final g in groups) g.info.name],
       ['Port 0 (EEG)', 'Port 7 (EVENT)'],
@@ -71,7 +74,7 @@ void main() {
 
   test('ports with the same name and rate are merged', () {
     // Pure grouping logic, without a device.
-    expect(portList([0, 1, 2, 3, 5]), '0–3, 5');
+    expect(indexList([0, 1, 2, 3, 5]), '0–3, 5');
   });
 
   test('saved defaults apply to live tabs after a restart', () async {
@@ -90,7 +93,7 @@ void main() {
     // "Restart": new preferences, loaded from storage.
     final prefs = Preferences();
     await prefs.load();
-    final state = AppState(prefs);
+    final state = AppState(prefs, providers: hyprviewProviders());
     const port = FakePort(0, 'eeg', 500, [
       FakeChannel('ch1', 24, oneLsb: 1),
       FakeChannel('ch2', 24, oneLsb: 1),
@@ -103,7 +106,7 @@ void main() {
       ],
     );
     final live = await LiveSession.connect(device, 'fake');
-    state.attachLive(live);
+    state.provider<HyperscannerProvider>().attachLive(live);
     for (var i = 0; i < 100 && state.tabs.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
@@ -133,7 +136,11 @@ void main() {
     for (var i = 0; i < 100 && live.now < 1.99; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    final info = live.groups(const {}).first.info;
+    final info = buildGroups(
+      live.streams,
+      const {},
+      noun: live.memberNoun,
+    ).first.info;
     final src = LiveStreamSource(live, info);
     final c = StreamController(
       src,

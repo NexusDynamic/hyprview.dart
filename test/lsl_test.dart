@@ -9,6 +9,7 @@ import 'package:hyprview/display/manchester.dart';
 import 'package:hyprview/lsl/lsl.dart';
 import 'package:hyprview/sources/file_session.dart';
 import 'package:hyprview/sources/live_session.dart';
+import 'package:hyprview/sources/live_source.dart';
 import 'package:hyprview/sources/lsl_outlets.dart';
 import 'package:hyprview/sources/lsl_session.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
@@ -305,7 +306,7 @@ void main() {
     while (!file.index.complete) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    final eeg = file.ports.firstWhere((p) => !p.irregular);
+    final eeg = file.streams.firstWhere((p) => !p.irregular);
     final p = eeg.channels.first.port;
     final n = file.index.config.device.deviceNumber;
     final replay = await RecordingReplay.start(

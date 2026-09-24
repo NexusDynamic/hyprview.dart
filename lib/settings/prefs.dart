@@ -34,7 +34,9 @@ class Preferences extends ChangeNotifier {
 
   bool panelVisible = true;
   Map<Kind, KindDefaults> defaults = Map.of(KindDefaults.factory);
-  Map<int, PortAssignment> ports = {};
+
+  /// Source setup, by [StreamInfo.key].
+  Map<String, SourceAssignment> sources = {};
   ManchesterSettings manchester = const ManchesterSettings();
 
   /// Channel labels decoded as Manchester triggers in new tabs.
@@ -118,8 +120,10 @@ class Preferences extends ChangeNotifier {
         StringListSetting(key: 'recent', defaultValue: const []),
         StringSetting(key: 'last_dir', defaultValue: ''),
         StringSetting(key: 'record_dir', defaultValue: ''),
-        // Port setup: {"<port>": {"group": ..., "kind": ...,
+        // Source setup: {"<stream key>": {"group": ..., "kind": ...,
         // "names": {"<channel>": ...}}}
+        StringSetting(key: 'sources', defaultValue: ''),
+        // Before 0.6: the port setup, by port number ("hs:<port>" now).
         StringSetting(key: 'ports', defaultValue: '{}'),
       ],
     ),
@@ -165,18 +169,17 @@ class Preferences extends ChangeNotifier {
       });
     }
     read(() {
-      final m = jsonDecode(s.getString('files.ports')) as Map<String, Object?>;
-      ports = {
+      final raw = s.getString('files.sources');
+      final m = raw.isEmpty
+          ? {
+              for (final e
+                  in (jsonDecode(s.getString('files.ports')) as Map).entries)
+                'hs:${e.key}': e.value,
+            }
+          : jsonDecode(raw) as Map<String, Object?>;
+      sources = {
         for (final e in m.entries)
-          int.parse(e.key): PortAssignment(
-            (e.value! as Map)['group'] as String,
-            Kind.values.byName((e.value! as Map)['kind'] as String),
-            names: {
-              for (final n
-                  in (((e.value! as Map)['names'] as Map?) ?? const {}).entries)
-                int.parse(n.key as String): n.value as String,
-            },
-          ),
+          e.key: SourceAssignment.fromJson(e.value! as Map),
       };
     });
     read(
@@ -220,16 +223,8 @@ class Preferences extends ChangeNotifier {
       'files.recent': recentFiles,
       'files.last_dir': lastDir ?? '',
       'files.record_dir': recordDir ?? '',
-      'files.ports': jsonEncode({
-        for (final e in ports.entries)
-          '${e.key}': {
-            'group': e.value.group,
-            'kind': e.value.kind.name,
-            if (e.value.names.isNotEmpty)
-              'names': {
-                for (final n in e.value.names.entries) '${n.key}': n.value,
-              },
-          },
+      'files.sources': jsonEncode({
+        for (final e in sources.entries) e.key: e.value.toJson(),
       }),
     });
   }

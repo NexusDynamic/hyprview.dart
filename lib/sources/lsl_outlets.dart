@@ -512,7 +512,7 @@ class RecordingReplay extends ChangeNotifier {
     final regular = <_ReplayPort>[];
     final events = <_ReplayEvents>[];
     try {
-      for (final port in file.ports) {
+      for (final port in file.streams) {
         final out = await lsl.createOutlet(
           portOutletSpec(
             port,

@@ -2,8 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import 'files.dart';
 
-Future<List<PickedFile>> pickHsdFiles({String? initialDirectory}) async =>
-    const [];
+Future<List<PickedFile>> pickFiles(
+  List<String> extensions, {
+  String? initialDirectory,
+}) async => const [];
 
 PickedFile? fileAtPath(String path) => null;
 

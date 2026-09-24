@@ -6,6 +6,7 @@ import '../../model/groups.dart';
 import '../../model/stream_info.dart';
 import '../../model/view_settings.dart';
 import '../../settings/prefs.dart';
+import '../../viewer/source.dart';
 import '../widgets/widgets.dart';
 
 /// Narrower than this, dialogs use the whole screen and rows stack.
@@ -301,31 +302,44 @@ class _PreferencesDialogState extends State<_PreferencesDialog> {
 
 /// Port setup: the signal type, tab name and channel names of each port.
 /// Ports with the same tab name and rate are shown together.
-Future<Map<int, PortAssignment>?> showPortSetup(
+/// The source setup of [streams]: kind, tab name and channel names of
+/// each, starting from [current]. [groupable] says whether a stream's tab
+/// name merges it with others (streams of one clock, e.g. a device's
+/// ports); the others keep a tab each. Null if cancelled.
+Future<Map<String, SourceAssignment>?> showSourceSetup(
   BuildContext context,
-  List<StreamInfo> ports,
-  Map<int, PortAssignment> current,
-) => showDialog<Map<int, PortAssignment>>(
+  List<StreamInfo> streams,
+  Map<String, SourceAssignment> current, {
+  String title = 'Source setup',
+  bool Function(String key)? groupable,
+}) => showDialog<Map<String, SourceAssignment>>(
   context: context,
-  builder: (_) => _PortSetupDialog(ports, current),
+  builder: (_) =>
+      _SourceSetupDialog(streams, current, title, groupable ?? (_) => true),
 );
 
-class _PortSetupDialog extends StatefulWidget {
-  final List<StreamInfo> ports;
-  final Map<int, PortAssignment> current;
-  const _PortSetupDialog(this.ports, this.current);
+class _SourceSetupDialog extends StatefulWidget {
+  final List<StreamInfo> streams;
+  final Map<String, SourceAssignment> current;
+  final String title;
+  final bool Function(String key) groupable;
+  const _SourceSetupDialog(
+    this.streams,
+    this.current,
+    this.title,
+    this.groupable,
+  );
 
   @override
-  State<_PortSetupDialog> createState() => _PortSetupDialogState();
+  State<_SourceSetupDialog> createState() => _SourceSetupDialogState();
 }
 
-class _PortSetupDialogState extends State<_PortSetupDialog> {
-  late final Map<int, PortAssignment> _a = {
-    for (final p in widget.ports)
-      portIndex(p):
-          widget.current[portIndex(p)] ?? PortAssignment.defaultFor(p),
+class _SourceSetupDialogState extends State<_SourceSetupDialog> {
+  late final Map<String, SourceAssignment> _a = {
+    for (final p in widget.streams)
+      p.key: widget.current[p.key] ?? SourceAssignment.defaultFor(p),
   };
-  late final Map<int, TextEditingController> _names = {
+  late final Map<String, TextEditingController> _names = {
     for (final e in _a.entries)
       e.key: TextEditingController(text: e.value.group),
   };
@@ -338,54 +352,73 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
     super.dispose();
   }
 
-  /// The device's kinds and tab names. Channel names stay: they are not
-  /// the device's to reset.
+  /// The sources' kinds and tab names. Channel names stay: they are not
+  /// the source's to reset.
   void _reset() => setState(() {
-    for (final p in widget.ports) {
-      final d = PortAssignment.defaultFor(p);
-      _a[portIndex(p)] = d.copyWith(names: _a[portIndex(p)]!.names);
-      _names[portIndex(p)]!.text = d.group;
+    for (final p in widget.streams) {
+      final d = SourceAssignment.defaultFor(p);
+      _a[p.key] = d.copyWith(names: _a[p.key]!.names);
+      _names[p.key]!.text = d.group;
     }
   });
 
   Future<void> _editNames(StreamInfo p) async {
-    final i = portIndex(p);
-    final names = await showChannelNames(context, p, _a[i]!.names);
-    if (names != null) setState(() => _a[i] = _a[i]!.copyWith(names: names));
+    final names = await showChannelNames(context, p, _a[p.key]!.names);
+    if (names != null) {
+      setState(() => _a[p.key] = _a[p.key]!.copyWith(names: names));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final ports = [...widget.ports]
-      ..sort((a, b) => portIndex(a) - portIndex(b));
-    final groups = buildGroups(widget.ports, _a);
+    final streams = [...widget.streams]
+      ..sort((a, b) {
+        final i = streamIndex(a) - streamIndex(b);
+        return i != 0 ? i : a.name.compareTo(b.name);
+      });
+    final merged = [
+      for (final p in widget.streams)
+        if (widget.groupable(p.key)) p,
+    ];
+    final groups = [
+      ...buildGroups(merged, _a),
+      ...buildGroups(
+        [
+          for (final p in widget.streams)
+            if (!widget.groupable(p.key)) p,
+        ],
+        _a,
+        groupable: false,
+      ),
+    ];
     final theme = Theme.of(context);
     final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
     Widget kind(StreamInfo p) => DropdownButton<Kind>(
-      value: _a[portIndex(p)]!.kind,
+      value: _a[p.key]!.kind,
       isDense: !narrow,
       items: [
         for (final k in Kind.values)
           DropdownMenuItem(value: k, child: Text(k.label)),
       ],
-      onChanged: (k) => setState(
-        () => _a[portIndex(p)] = _a[portIndex(p)]!.copyWith(kind: k),
-      ),
+      onChanged: (k) =>
+          setState(() => _a[p.key] = _a[p.key]!.copyWith(kind: k)),
     );
-    Widget name(StreamInfo p) => TextField(
-      controller: _names[portIndex(p)],
-      decoration: InputDecoration(
-        isDense: true,
-        labelText: narrow ? 'Tab name' : null,
-      ),
-      onChanged: (v) => setState(
-        () => _a[portIndex(p)] = _a[portIndex(p)]!.copyWith(
-          group: v.trim().isEmpty ? 'Port ${portIndex(p)}' : v.trim(),
-        ),
-      ),
-    );
+    Widget name(StreamInfo p) => !widget.groupable(p.key)
+        ? Text('—', style: theme.textTheme.bodySmall)
+        : TextField(
+            controller: _names[p.key],
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: narrow ? 'Tab name' : null,
+            ),
+            onChanged: (v) => setState(
+              () => _a[p.key] = _a[p.key]!.copyWith(
+                group: v.trim().isEmpty ? p.name : v.trim(),
+              ),
+            ),
+          );
     Widget names(StreamInfo p) {
-      final n = _a[portIndex(p)]!.names.length;
+      final n = _a[p.key]!.names.length;
       return TextButton(
         onPressed: () => _editNames(p),
         child: Text(
@@ -400,18 +433,18 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
         '${p.kind.label} · '
         '${p.irregular ? 'irregular' : '${formatNumber(p.rate)} Hz'}';
     return AlertDialog(
-      title: const Text('Port setup'),
+      title: Text(widget.title),
       insetPadding: narrow
           ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
           : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       content: SizedBox(
-        width: 640,
+        width: 680,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (narrow)
-                for (final p in ports)
+                for (final p in streams)
                   Card(
                     margin: const EdgeInsets.symmetric(vertical: 4),
                     child: Padding(
@@ -420,7 +453,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Port ${portIndex(p)} · ${detected(p)} · '
+                            '${p.name} · ${detected(p)} · '
                             '${p.channelCount} ch',
                             style: theme.textTheme.labelLarge,
                           ),
@@ -442,7 +475,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
               else
                 Table(
                   columnWidths: const {
-                    0: FixedColumnWidth(48),
+                    0: FlexColumnWidth(1.2),
                     1: FlexColumnWidth(1.4),
                     2: FixedColumnWidth(70),
                     3: FixedColumnWidth(120),
@@ -454,7 +487,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                     TableRow(
                       children: [
                         for (final h in [
-                          'Port',
+                          'Stream',
                           'Detected',
                           'Channels',
                           'Signal type',
@@ -467,10 +500,10 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                           ),
                       ],
                     ),
-                    for (final p in ports)
+                    for (final p in streams)
                       TableRow(
                         children: [
-                          Text('${portIndex(p)}'),
+                          Text(p.name, overflow: TextOverflow.ellipsis),
                           Text(detected(p)),
                           Text('${p.channelCount}'),
                           kind(p),
@@ -493,7 +526,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _reset, child: const Text('Reset to device')),
+        TextButton(onPressed: _reset, child: const Text('Reset to source')),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
@@ -568,7 +601,7 @@ class _ChannelNamesDialogState extends State<_ChannelNamesDialog> {
     final p = widget.port;
     final theme = Theme.of(context);
     return AlertDialog(
-      title: Text('Channel names · port ${portIndex(p)}'),
+      title: Text('Channel names · ${p.name}'),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -576,9 +609,9 @@ class _ChannelNamesDialogState extends State<_ChannelNamesDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Names replace the device\'s labels (shown next to them) on '
-                'port ${portIndex(p)} of every device and recording. Leave '
-                'a name empty to keep the device\'s label.',
+                'Names replace the source\'s labels (shown next to them) on '
+                '${p.name} of every device and recording. Leave a name '
+                'empty to keep the source\'s label.',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
@@ -775,16 +808,14 @@ void showHelp(BuildContext context) => showDialog<void>(
   ),
 );
 
-Future<void> showAbout(BuildContext context) async {
+Future<void> showAbout(BuildContext context, ViewerConfig config) async {
   // The build's --build-name, which CI takes from the tag (pubspec otherwise).
   final info = await PackageInfo.fromPlatform();
   if (!context.mounted) return;
   showAboutDialog(
     context: context,
-    applicationName: 'hyprview',
+    applicationName: config.title,
     applicationVersion: info.version,
-    applicationLegalese:
-        'Hyperscanner recording and live stream viewer.\n'
-        'Center for Ear-EEG, Aarhus University.',
+    applicationLegalese: config.legalese,
   );
 }
