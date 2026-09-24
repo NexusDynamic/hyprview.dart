@@ -66,6 +66,9 @@ class StreamController extends ChangeNotifier {
   HsEnvelope? _overview;
   PowerData? _power;
   ui.Image? _heatmap;
+
+  /// The overview's activity per channel as an image, see [_setActivity].
+  ui.Image? _activity;
   (double, double)? _powerLevels;
 
   double? _autoScale;
@@ -79,6 +82,10 @@ class StreamController extends ChangeNotifier {
 
   /// Pending refresh while a recording is indexed, see [_onSourceChanged].
   Timer? _indexTimer;
+
+  /// Pending quality and power update after the window moved, see
+  /// [_windowChanged].
+  Timer? _settleTimer;
 
   /// [StreamSource.end] when the window's data was last fetched.
   double _fetchedEnd = 0;
@@ -125,6 +132,10 @@ class StreamController extends ChangeNotifier {
 
   ui.Image? get heatmap => _heatmap;
 
+  /// Activity (peak-to-peak on a log scale) of [overview]: one row per
+  /// output channel, one pixel per bin.
+  ui.Image? get activity => _activity;
+
   (double, double)? get powerLevels => _powerLevels;
 
   /// Quality of each channel (empty when not measured).
@@ -138,6 +149,7 @@ class StreamController extends ChangeNotifier {
 
   /// Whether data is being fetched.
   bool get busy =>
+      _settleTimer != null ||
       _dataPipe.running ||
       _overviewPipe.running ||
       _powerPipe.running ||
@@ -159,6 +171,8 @@ class StreamController extends ChangeNotifier {
       _liveTimer = null;
       _indexTimer?.cancel();
       _indexTimer = null;
+      _settleTimer?.cancel();
+      _settleTimer = null;
     }
   }
 
@@ -185,7 +199,7 @@ class StreamController extends ChangeNotifier {
     final v = t.clamp(lo, hi).toDouble();
     if (v == _t0) return;
     _t0 = v;
-    _changed(data: true, power: true, quality: true);
+    _windowChanged();
   }
 
   /// Move by [fraction] of the window.
@@ -204,7 +218,7 @@ class StreamController extends ChangeNotifier {
       final hi = math.max(source.start, source.end - w);
       _t0 = _t0.clamp(source.start, hi).toDouble();
     }
-    _changed(data: true, power: true, quality: true);
+    _windowChanged();
   }
 
   /// Step the window through the 1-2-5 series.
@@ -221,7 +235,7 @@ class StreamController extends ChangeNotifier {
       final hi = math.max(source.start, source.end - w);
       _t0 = (anchor - f * w).clamp(source.start, hi).toDouble();
     }
-    _changed(data: true, power: true, quality: true);
+    _windowChanged();
   }
 
   /// Plot width in physical pixels.
@@ -542,6 +556,18 @@ class StreamController extends ChangeNotifier {
     _changed(data: true, overview: true, power: true, quality: true);
   }
 
+  /// The window moved or changed length: fetch its data now, and measure
+  /// quality and power once it stops changing (not for every step of a
+  /// drag).
+  void _windowChanged() {
+    _changed(data: true);
+    _settleTimer?.cancel();
+    _settleTimer = Timer(const Duration(milliseconds: 250), () {
+      _settleTimer = null;
+      _changed(power: true, quality: true);
+    });
+  }
+
   void _refreshAll() =>
       _changed(data: true, overview: true, power: true, quality: true);
 
@@ -597,6 +623,8 @@ class StreamController extends ChangeNotifier {
       );
       if (_disposed) return;
       _overview = d;
+      await _setActivity(d);
+      if (_disposed) return;
     } catch (e) {
       error = '$e';
     }
@@ -730,6 +758,57 @@ class StreamController extends ChangeNotifier {
   }
 
   /// Heatmap image: one row per lane, one column per bin.
+  /// Colour each bin of [env] by its peak-to-peak on a log scale between a
+  /// quarter of its channel's median and the 99th percentile, as pixels
+  /// (transparent without data), so the overview draws one image instead
+  /// of a rectangle per bin.
+  Future<void> _setActivity(HsEnvelope? env) async {
+    final old = _activity;
+    final rows = env == null || env.samples ? 0 : env.min.length;
+    final cols = env?.length ?? 0;
+    if (rows == 0 || cols == 0) {
+      _activity = null;
+      old?.dispose();
+      return;
+    }
+    final pixels = Uint8List(rows * cols * 4);
+    final tmp = Float64List(cols);
+    for (var r = 0; r < rows; r++) {
+      final mn = env!.min[r], mx = env.max[r];
+      var n = 0;
+      for (var b = 0; b < cols; b++) {
+        final p = mx[b] - mn[b];
+        if (p.isFinite && p > 0) tmp[n++] = p;
+      }
+      if (n == 0) continue;
+      final sorted = Float64List.sublistView(tmp, 0, n).toList()..sort();
+      final median = sorted[n ~/ 2];
+      final top = sorted[math.min(n - 1, (n * 0.99).floor())];
+      final lo = math.log(median / 4);
+      final hi = math.log(math.max(top, median * 4));
+      for (var b = 0; b < cols; b++) {
+        final p = mx[b] - mn[b];
+        if (!p.isFinite || p <= 0) continue;
+        final c = viridis((math.log(p) - lo) / (hi - lo));
+        final o = (r * cols + b) * 4;
+        pixels[o] = (c.r * 255).round();
+        pixels[o + 1] = (c.g * 255).round();
+        pixels[o + 2] = (c.b * 255).round();
+        pixels[o + 3] = 255;
+      }
+    }
+    final completer = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      pixels,
+      cols,
+      rows,
+      ui.PixelFormat.rgba8888,
+      completer.complete,
+    );
+    _activity = await completer.future;
+    old?.dispose();
+  }
+
   Future<void> _setHeatmap(PowerData? p) async {
     final old = _heatmap;
     if (p == null ||
@@ -780,9 +859,11 @@ class StreamController extends ChangeNotifier {
     _disposed = true;
     _liveTimer?.cancel();
     _indexTimer?.cancel();
+    _settleTimer?.cancel();
     _frame.dispose();
     source.changes.removeListener(_onSourceChanged);
     _heatmap?.dispose();
+    _activity?.dispose();
     super.dispose();
   }
 }

@@ -1,9 +1,10 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
-import '../../display/colors.dart';
 import '../stream_controller.dart';
 import 'trace_painter.dart';
 
@@ -77,17 +78,25 @@ class _OverviewPainter extends CustomPainter {
 
     final env = c.overview;
     final lanes = c.lanes;
-    if (env != null && !env.samples && lanes.isNotEmpty) {
-      _paintActivity(canvas, r, env, lanes, x);
+    final activity = c.activity;
+    if (env != null && !env.samples && lanes.isNotEmpty && activity != null) {
+      _paintActivity(canvas, r, env, activity, lanes, x);
     } else if (c.info.irregular) {
       final e = c.events();
       final tick = Paint()
         ..color = style.foreground.withValues(alpha: 0.6)
         ..strokeWidth = 1;
+      // One call for all ticks: there can be tens of thousands.
+      final pts = Float32List(e.length * 4);
       for (var i = 0; i < e.length; i++) {
         final xi = x(e.times[i]);
-        canvas.drawLine(Offset(xi, r.top), Offset(xi, r.bottom), tick);
+        pts
+          ..[i * 4] = xi
+          ..[i * 4 + 1] = r.top
+          ..[i * 4 + 2] = xi
+          ..[i * 4 + 3] = r.bottom;
       }
+      canvas.drawRawPoints(ui.PointMode.lines, pts, tick);
     }
 
     // The window.
@@ -120,46 +129,31 @@ class _OverviewPainter extends CustomPainter {
     );
   }
 
+  /// The rows of [activity] (see [StreamController.activity]) for the
+  /// shown lanes, stretched over the overview's time span.
   void _paintActivity(
     Canvas canvas,
     Rect r,
     HsEnvelope env,
+    ui.Image activity,
     List<int> lanes,
     double Function(double) x,
   ) {
-    final rows = lanes.length;
-    final rowH = r.height / rows;
-    final bins = env.length;
-    final paint = Paint();
-    final tmp = List<double>.filled(bins, 0);
-    for (var row = 0; row < rows; row++) {
+    final rowH = r.height / lanes.length;
+    final x0 = x(env.start);
+    final x1 = x(env.start + env.length * env.step);
+    final paint = Paint()..filterQuality = FilterQuality.none;
+    final width = activity.width.toDouble();
+    for (var row = 0; row < lanes.length; row++) {
       final ch = lanes[row];
-      if (ch >= env.min.length) continue;
-      final mn = env.min[ch], mx = env.max[ch];
-      var n = 0;
-      for (var b = 0; b < bins; b++) {
-        final p = mx[b] - mn[b];
-        if (p.isFinite && p > 0) tmp[n++] = p;
-      }
-      if (n == 0) continue;
-      final sorted = tmp.sublist(0, n)..sort();
-      final median = sorted[n ~/ 2];
-      final top = sorted[math.min(n - 1, (n * 0.99).floor())];
-      final lo = math.log(median / 4);
-      final hi = math.log(math.max(top, median * 4));
+      if (ch >= activity.height) continue;
       final y = r.top + row * rowH;
-      for (var b = 0; b < bins; b++) {
-        final p = mx[b] - mn[b];
-        if (!p.isFinite || p <= 0) continue;
-        final t = (math.log(p) - lo) / (hi - lo);
-        paint.color = viridis(t);
-        final x0 = x(env.start + b * env.step);
-        final x1 = x(env.start + (b + 1) * env.step);
-        canvas.drawRect(
-          Rect.fromLTRB(x0, y, math.max(x1, x0 + 0.5), y + rowH + 0.3),
-          paint,
-        );
-      }
+      canvas.drawImageRect(
+        activity,
+        Rect.fromLTWH(0, ch.toDouble(), width, 1),
+        Rect.fromLTRB(x0, y, x1, y + rowH + 0.3),
+        paint,
+      );
     }
   }
 

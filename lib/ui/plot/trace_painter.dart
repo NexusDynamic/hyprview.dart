@@ -292,7 +292,8 @@ class TracePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = style.lineWidth * (mean ? 1.5 : 1)
       ..isAntiAlias = style.antialias
-      ..strokeJoin = StrokeJoin.round;
+      // Round joins cost far more to draw (every frame under Impeller).
+      ..strokeJoin = StrokeJoin.bevel;
     for (var lane = 0; lane < lanes.length; lane++) {
       final ch = lanes[lane];
       if (ch >= d.min.length) continue;
@@ -304,11 +305,14 @@ class TracePainter extends CustomPainter {
       if (c.settings.bad.contains(ch)) {
         paint.color = badChannelColor.withValues(alpha: 0.8);
       }
-      final pts = d.samples
-          ? _samplePoints(d, ch, geo, t0, t1, centre, base, k, plot)
-          : _binPoints(d, ch, geo, t0, t1, centre, base, k);
-      for (final run in pts) {
-        canvas.drawRawPoints(ui.PointMode.polygon, run, paint);
+      if (d.samples) {
+        final pts = _samplePoints(d, ch, geo, t0, t1, centre, base, k, plot);
+        for (final run in pts) {
+          canvas.drawRawPoints(ui.PointMode.polygon, run, paint);
+        }
+      } else {
+        final bars = _binBars(d, ch, geo, t0, t1, centre, base, k, paint);
+        if (bars != null) canvas.drawVertices(bars, BlendMode.srcOver, paint);
       }
     }
   }
@@ -350,9 +354,14 @@ class TracePainter extends CustomPainter {
     return runs;
   }
 
-  /// A zig-zag between each bin's min and max: filled columns where the
-  /// signal is dense, a line where it is not.
-  List<Float32List> _binPoints(
+  /// One bar per bin from its min to its max, as triangles: filled
+  /// columns where the signal is dense, a line where it is not. Bars that
+  /// do not overlap their neighbour both reach the midpoint between them,
+  /// so the trace is continuous, and every bar is at least the line width
+  /// tall. Triangles cost the renderer little, unlike a polyline of
+  /// thousands of points (whose joins are rebuilt every frame under
+  /// Impeller). Null if there is nothing to draw.
+  ui.Vertices? _binBars(
     HsEnvelope d,
     int ch,
     PlotGeometry geo,
@@ -361,32 +370,77 @@ class TracePainter extends CustomPainter {
     double centre,
     double base,
     double k,
+    Paint paint,
   ) {
     final mins = d.min[ch], maxs = d.max[ch];
     final n = mins.length;
-    final runs = <Float32List>[];
-    var buf = Float32List(n * 4);
-    var len = 0;
+    if (n == 0) return null;
     final plot = geo.plot;
     final sx = plot.width / (t1 - t0);
+    final half = d.step * sx / 2;
+    // Screen y of each bin's top (max) and bottom (min); NaN for no data.
+    final top = Float64List(n), bottom = Float64List(n);
     for (var b = 0; b < n; b++) {
-      final lo = mins[b], hi = maxs[b];
-      if (lo.isNaN) {
-        if (len > 2) runs.add(Float32List.sublistView(buf, 0, len));
-        buf = Float32List(n * 4);
-        len = 0;
-        continue;
+      top[b] = centre - (maxs[b] - base) * k;
+      bottom[b] = centre - (mins[b] - base) * k;
+    }
+    // Close the gaps between neighbours, from the original extents.
+    final up = Float64List.fromList(top), down = Float64List.fromList(bottom);
+    for (var b = 0; b + 1 < n; b++) {
+      if (top[b].isNaN || top[b + 1].isNaN) continue;
+      if (top[b] > bottom[b + 1]) {
+        // The next bin is entirely above this one.
+        final mid = (top[b] + bottom[b + 1]) / 2;
+        up[b] = math.min(up[b], mid);
+        down[b + 1] = math.max(down[b + 1], mid);
+      } else if (bottom[b] < top[b + 1]) {
+        // The next bin is entirely below.
+        final mid = (bottom[b] + top[b + 1]) / 2;
+        down[b] = math.max(down[b], mid);
+        up[b + 1] = math.min(up[b + 1], mid);
+      }
+    }
+    final minHeight = paint.strokeWidth;
+    final pos = Float32List(n * 8);
+    // Four corners per bar; at most 2000 bins, so indices fit 16 bits.
+    final idx = Uint16List(n * 6);
+    var v = 0, i = 0;
+    for (var b = 0; b < n; b++) {
+      var y0 = up[b], y1 = down[b];
+      if (y0.isNaN || y1.isNaN) continue;
+      if (y1 - y0 < minHeight) {
+        final m = (y0 + y1) / 2;
+        y0 = m - minHeight / 2;
+        y1 = m + minHeight / 2;
       }
       final x = plot.left + (d.start + (b + 0.5) * d.step - t0) * sx;
-      // Alternate the order so consecutive columns join at the near end.
-      final a = b.isEven ? lo : hi, z = b.isEven ? hi : lo;
-      buf[len++] = x;
-      buf[len++] = centre - (a - base) * k;
-      buf[len++] = x;
-      buf[len++] = centre - (z - base) * k;
+      final x0 = x - half, x1 = x + half;
+      final o = v * 2;
+      pos
+        ..[o] = x0
+        ..[o + 1] = y0
+        ..[o + 2] = x1
+        ..[o + 3] = y0
+        ..[o + 4] = x1
+        ..[o + 5] = y1
+        ..[o + 6] = x0
+        ..[o + 7] = y1;
+      idx
+        ..[i] = v
+        ..[i + 1] = v + 1
+        ..[i + 2] = v + 2
+        ..[i + 3] = v
+        ..[i + 4] = v + 2
+        ..[i + 5] = v + 3;
+      v += 4;
+      i += 6;
     }
-    if (len > 2) runs.add(Float32List.sublistView(buf, 0, len));
-    return runs;
+    if (v == 0) return null;
+    return ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      Float32List.sublistView(pos, 0, v * 2),
+      indices: Uint16List.sublistView(idx, 0, i),
+    );
   }
 
   void _drawEvents(

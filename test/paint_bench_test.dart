@@ -108,6 +108,28 @@ void main() {
     debugPrint('paint: ${ms.toStringAsFixed(2)} ms per frame');
     // Well within a 60 fps frame (16.7 ms), leaving room for raster.
     expect(ms, lessThan(8));
+
+    // Drawing the recorded picture: what the raster thread does every
+    // frame (Impeller keeps no raster cache). With a polyline with round
+    // joins per lane this took ~190 ms here (~260 ms on a Linux desktop
+    // with Impeller); as triangles ~26 ms here (2-3 ms on the desktop).
+    // The tester renders in software, so only the order counts.
+    final rec = ui.PictureRecorder();
+    painter.paint(Canvas(rec), size);
+    final picture = rec.endRecording();
+    final raster = Stopwatch();
+    for (var i = 0; i < 10; i++) {
+      if (i == 2) raster.start(); // warm up first
+      final image = await picture.toImage(
+        size.width.toInt(),
+        size.height.toInt(),
+      );
+      image.dispose();
+    }
+    final rasterMs = raster.elapsedMicroseconds / 1000 / 8;
+    debugPrint('raster: ${rasterMs.toStringAsFixed(2)} ms per frame');
+    expect(rasterMs, lessThan(100));
+    picture.dispose();
     c.dispose();
   });
 }
