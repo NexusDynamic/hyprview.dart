@@ -14,10 +14,10 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_multicast_lock: ^1.2.1
+  # Until the next release: the feature/signal-core branch next to this
+  # repository (it depends on signal_core in ../liblsl.dart).
   libhyperscanner:
-    git:
-      url: https://gitlab.au.dk/zeyus/libhyperscanner.dart.git
-      ref: v0.4.1
+    path: ../libhyperscanner
   # LSL (desktop and mobile only; never imported on the web, see
   # lib/lsl/lsl.dart). Until the next pub release this is a checkout of the
   # feature/coordinator-tests-and-ws branch next to this repository, cloned

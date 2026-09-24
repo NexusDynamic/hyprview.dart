@@ -109,7 +109,7 @@ class _MainWindowState extends State<MainWindow> {
       initial: info.renamed(ch) ? info.labels[ch] : '',
       parse: (t) => t.trim(),
       hint:
-          'E.g. its cap position (Cz). Used for port ${ref.port} of every '
+          'E.g. its cap position (Cz). Used for port ${ref.stream} of every '
           'device; empty for the device label. All names: Port setup.',
       keyboardType: TextInputType.text,
     );

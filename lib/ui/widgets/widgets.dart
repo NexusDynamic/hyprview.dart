@@ -337,7 +337,7 @@ class ChannelChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final byPort = <int, List<int>>{};
     for (var ch = 0; ch < info.channelCount; ch++) {
-      (byPort[info.channels[ch].port] ??= []).add(ch);
+      (byPort[info.channels[ch].stream] ??= []).add(ch);
     }
     Widget chip(int ch) {
       final c = FilterChip(

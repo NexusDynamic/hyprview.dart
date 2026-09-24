@@ -377,11 +377,9 @@ packages:
   libhyperscanner:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "v0.4.1"
-      resolved-ref: "1bdbc5028cc21bca7b1782ec7f163778b9c99ecb"
-      url: "https://gitlab.au.dk/zeyus/libhyperscanner.dart.git"
-    source: git
+      path: "../libhyperscanner"
+      relative: true
+    source: path
     version: "0.4.1"
   liblsl:
     dependency: "direct main"
@@ -686,6 +684,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.1"
+  signal_core:
+    dependency: transitive
+    description:
+      path: "../liblsl.dart/packages/signal_core"
+      relative: true
+    source: path
+    version: "0.1.0"
   sky_engine:
     dependency: transitive
     description: flutter
