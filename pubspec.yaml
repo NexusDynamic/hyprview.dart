@@ -20,6 +20,8 @@ dependencies:
     path: ../liblsl.dart/packages/signal_viewer
   signal_viewer_lsl:
     path: ../liblsl.dart/packages/signal_viewer_lsl
+  signal_viewer_xdf:
+    path: ../liblsl.dart/packages/signal_viewer_xdf
   usb_serial: ^0.5.2
 
 dev_dependencies:
@@ -49,6 +51,8 @@ dependency_overrides:
     path: ../liblsl.dart/packages/signal_core
   signal_viewer:
     path: ../liblsl.dart/packages/signal_viewer
+  xdf:
+    path: ../liblsl.dart/packages/xdf
   # desktop_drop 0.8.4 prefers the portal transfer key on Linux, which
   # loses drops from e.g. Dolphin; patched copy.
   desktop_drop:
