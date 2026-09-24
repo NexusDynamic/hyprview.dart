@@ -5,13 +5,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/display/manchester.dart';
-import 'package:hyprview/lsl/lsl.dart';
-import 'package:hyprview/sources/file_session.dart';
-import 'package:hyprview/sources/live_session.dart';
-import 'package:hyprview/sources/live_source.dart';
-import 'package:hyprview/sources/lsl_outlets.dart';
-import 'package:hyprview/sources/lsl_session.dart';
+import 'package:signal_viewer/signal_viewer.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+import 'package:hyprview/hyperscanner/file_session.dart';
+import 'package:hyprview/hyperscanner/live_session.dart';
+import 'package:hyprview/hyperscanner/lsl_outlets.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
 import 'support/fake_device.dart';

@@ -10,21 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/lsl/lsl.dart';
-import 'package:hyprview/lsl/lsl_provider.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
 import 'package:hyprview/main.dart';
-import 'package:hyprview/model/groups.dart';
-import 'package:hyprview/model/stream_info.dart';
-import 'package:hyprview/model/view_settings.dart';
-import 'package:hyprview/platform/files.dart';
-import 'package:hyprview/settings/prefs.dart';
-import 'package:hyprview/sources/file_session.dart';
-import 'package:hyprview/ui/app_state.dart';
-import 'package:hyprview/ui/dialogs/dialogs.dart';
-import 'package:hyprview/ui/plot/stream_plot.dart';
-import 'package:hyprview/ui/plot/trace_painter.dart';
-import 'package:hyprview/ui/main_window.dart';
-import 'package:hyprview/ui/panel/controls_panel.dart';
+import 'package:signal_viewer/signal_viewer.dart';
+import 'package:hyprview/hyperscanner/file_session.dart';
 
 /// Real fonts, so screenshots are readable.
 Future<void> _loadFonts() async {

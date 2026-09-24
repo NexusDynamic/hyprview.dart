@@ -2,14 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 
-import '../model/stream_info.dart';
-import '../viewer/source.dart';
-import 'live_buffers.dart';
-import 'live_source.dart';
-import 'stream_source.dart';
-
-export 'live_buffers.dart' show liveBufferS;
+import 'port_stream.dart';
 
 /// Add the samples of [b] to [ring], filling lost ones (a gap in the
 /// 8-bit sample counter) by linear interpolation, as in recordings.
@@ -119,9 +114,9 @@ class LiveSession extends SourceSession implements LiveData {
   @override
   List<StreamInfo> get streams => [
     for (final e in _regular.entries)
-      StreamInfo.port(config, e.key, channelCount: e.value.channelCount),
+      portStream(config, e.key, channelCount: e.value.channelCount),
     for (final e in _irregular.entries)
-      StreamInfo.port(config, e.key, channelCount: e.value.channelCount),
+      portStream(config, e.key, channelCount: e.value.channelCount),
   ];
 
   @override

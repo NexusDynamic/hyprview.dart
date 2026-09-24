@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/sources/columns.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
 /// Cost of one live frame (32 channels at 500 Hz, 10 s window, high-pass

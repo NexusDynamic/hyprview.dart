@@ -2,16 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/model/groups.dart';
-import 'package:hyprview/model/view_settings.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 import 'package:hyprview/hyperscanner/hyperscanner_provider.dart';
 import 'package:hyprview/main.dart';
-import 'package:hyprview/sources/live_session.dart';
-import 'package:hyprview/sources/live_source.dart';
-import 'package:hyprview/model/stream_info.dart';
-import 'package:hyprview/settings/prefs.dart';
-import 'package:hyprview/ui/app_state.dart';
-import 'package:hyprview/ui/stream_controller.dart';
+import 'package:hyprview/hyperscanner/live_session.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_device.dart';

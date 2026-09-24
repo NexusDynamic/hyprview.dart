@@ -2,12 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/display/manchester.dart';
-import 'package:hyprview/display/power.dart';
-import 'package:hyprview/display/scale.dart';
-import 'package:hyprview/model/groups.dart';
-import 'package:hyprview/model/stream_info.dart';
-import 'package:hyprview/model/view_settings.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
 // Ported from the Python viewer's tests (test_display, test_power,
@@ -222,13 +217,17 @@ void main() {
     );
 
     test('default groups follow device type and rate', () {
-      final groups = buildGroups([
-        port(0, 'eeg', 500, 8),
-        port(1, 'eeg', 500, 8),
-        port(5, 'eeg', 2000, 8),
-        port(6, 'imu', 500, 6),
-        port(7, 'event', 0, 5),
-      ], const {}, noun: 'ports');
+      final groups = buildGroups(
+        [
+          port(0, 'eeg', 500, 8),
+          port(1, 'eeg', 500, 8),
+          port(5, 'eeg', 2000, 8),
+          port(6, 'imu', 500, 6),
+          port(7, 'event', 0, 5),
+        ],
+        const {},
+        noun: 'ports',
+      );
       expect(
         [for (final g in groups) g.info.name],
         ['EEG · ports 0–1', 'Port 5 (EEG)', 'Port 6 (IMU)', 'Port 7 (EVENT)'],

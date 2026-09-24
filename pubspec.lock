@@ -122,14 +122,14 @@ packages:
     source: hosted
     version: "0.7.15"
   desktop_drop:
-    dependency: "direct main"
+    dependency: "direct overridden"
     description:
       path: "third_party/desktop_drop"
       relative: true
     source: path
     version: "0.8.4"
   easy_shared_preferences:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: easy_shared_preferences
       sha256: "9b15ac46ca36a8ac60b01cd3eb6bbbcc00cb2e5027bb921053151a9b127b2a1b"
@@ -169,7 +169,7 @@ packages:
     source: hosted
     version: "0.1.2"
   fftea:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: fftea
       sha256: fede501db039de9737d527a28b1f5ede8f68342f2c4e53459dfa372bd271ed6c
@@ -185,7 +185,7 @@ packages:
     source: hosted
     version: "7.0.1"
   file_picker:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: file_picker
       sha256: "98c0b156b6380ba55bc767a14e2e6b3feb246e713ad40092424596fa79005bea"
@@ -251,7 +251,7 @@ packages:
     source: hosted
     version: "6.0.0"
   flutter_multicast_lock:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: flutter_multicast_lock
       sha256: "148ff4a5e3f3231fc0fdb049fa2c4769e9222d4774c1404633907803375a59b3"
@@ -382,7 +382,7 @@ packages:
     source: path
     version: "0.4.1"
   liblsl:
-    dependency: "direct main"
+    dependency: "direct overridden"
     description:
       path: "../liblsl.dart/packages/liblsl"
       relative: true
@@ -453,7 +453,7 @@ packages:
     source: hosted
     version: "3.0.0"
   package_info_plus:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: package_info_plus
       sha256: "127e1751e37ffb2ff4658beeaca77bad0c27bf5f932bd3a501c2296926d4b481"
@@ -477,7 +477,7 @@ packages:
     source: hosted
     version: "1.9.1"
   path_provider:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: path_provider
       sha256: a7f4874f987173da295a61c181b8ee71dab59b332a486b391babf26a1b884825
@@ -525,7 +525,7 @@ packages:
     source: hosted
     version: "2.3.0"
   permission_handler:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: permission_handler
       sha256: e6bcecadfe40df6b888141f23cbaf6ba6c3da49fb33f6ff887d060dd48544fbd
@@ -685,9 +685,23 @@ packages:
     source: hosted
     version: "2.4.1"
   signal_core:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       path: "../liblsl.dart/packages/signal_core"
+      relative: true
+    source: path
+    version: "0.1.0"
+  signal_viewer:
+    dependency: "direct main"
+    description:
+      path: "../liblsl.dart/packages/signal_viewer"
+      relative: true
+    source: path
+    version: "0.1.0"
+  signal_viewer_lsl:
+    dependency: "direct main"
+    description:
+      path: "../liblsl.dart/packages/signal_viewer_lsl"
       relative: true
     source: path
     version: "0.1.0"
@@ -792,7 +806,7 @@ packages:
     source: hosted
     version: "15.3.0"
   web:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: web
       sha256: "868d88a33d8a87b18ffc05f9f030ba328ffefba92d6c127917a2ba740f9cfe4a"

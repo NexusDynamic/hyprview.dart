@@ -2,11 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 
-import '../model/stream_info.dart';
-import '../model/view_settings.dart';
-import '../viewer/source.dart';
-import 'stream_source.dart';
+import 'port_stream.dart';
 
 /// An open .hsd recording.
 class FileSession extends SourceSession {
@@ -60,7 +58,7 @@ class FileSession extends SourceSession {
   @override
   List<StreamInfo> get streams => [
     for (final p in _index.ports.values)
-      StreamInfo.port(_index.config, p.portIdx, channelCount: p.channelCount),
+      portStream(_index.config, p.portIdx, channelCount: p.channelCount),
   ];
 
   @override
