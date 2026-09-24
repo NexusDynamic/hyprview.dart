@@ -53,3 +53,11 @@ pubspec_overrides.yaml
 # Built by tool/build_worker.sh
 /web/hsd_worker.js
 /web/hsd_worker.js.map
+
+# ignore temporary release assets
+*.zip
+
+# environment files
+.env
+# direnv
+.envrc
