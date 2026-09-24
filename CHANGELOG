@@ -1,5 +1,9 @@
 # hyprview changelog
 
+## v0.4.3
+
+- Fix a plugin issue on web deployment
+
 ## v0.4.2
 
 - Bump libhyperscanner to v0.4.1

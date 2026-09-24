@@ -35,6 +35,6 @@ flutter:
       android:
         package: one.mixin.desktop.drop
         pluginClass: DesktopDropPlugin
-      web:
-        pluginClass: DesktopDropWeb
-        fileName: desktop_drop_web.dart
+      # No web registration: hyprview has its own drop target on the web
+      # (lib/platform/files_web.dart), and this plugin's document listeners
+      # post drag events to a channel nothing handles there.
