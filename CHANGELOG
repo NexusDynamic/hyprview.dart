@@ -1,0 +1,10 @@
+# hyprview changelog
+
+## v0.4.2
+
+- Bump libhyperscanner to v0.4.1
+- Add performance integration tests for ui and libhyperscanner.
+
+## v0.4.1
+
+- Huge rendering performance improvement in ui by raster caching and reducing UI redraws.

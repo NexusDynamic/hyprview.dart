@@ -535,21 +535,22 @@ class StreamController extends ChangeNotifier {
       });
       return;
     }
-    if (source.indexing) {
-      // Index growth: refetching everything on every snapshot slows
-      // indexing down where it shares the thread (the web). Refresh about
-      // once a second, and the window only if it reaches newly indexed
-      // data.
+    if (source.indexing || source.derivedProgress != null) {
+      // Index growth or progress of a filtered summary: refetching
+      // everything each time competes with that work (and requests queue
+      // behind it). Refresh about once a second, and the window only if it
+      // reaches newly indexed data or is still approximate.
       _indexTimer ??= Timer(const Duration(seconds: 1), () {
         _indexTimer = null;
         if (!_active) return;
         if (_t0 < source.start) _t0 = source.start;
-        final grown = _data == null || t1 > _fetchedEnd;
+        final grown =
+            _data == null || t1 > _fetchedEnd || (_data?.approximate ?? false);
         _changed(data: grown, overview: true, power: grown, quality: grown);
       });
       return;
     }
-    // A file: indexing finished, or a derived summary.
+    // A file: indexing finished, or a derived summary is done.
     _indexTimer?.cancel();
     _indexTimer = null;
     if (_t0 < source.start) _t0 = source.start;

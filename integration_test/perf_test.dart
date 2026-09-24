@@ -77,6 +77,46 @@ void main() {
     await wait(const Duration(seconds: 1));
     lines.add(report('scroll'));
 
+    // Latency: from a step to its data being there, one step at a time.
+    Future<void> latency(String phase, void Function() step) async {
+      final ms = <double>[];
+      for (var i = 0; i < 30; i++) {
+        final before = c.data;
+        step();
+        final sw = Stopwatch()..start();
+        while (sw.elapsed < const Duration(seconds: 3)) {
+          await tester.pump(const Duration(milliseconds: 1));
+          final d = c.data;
+          // New data for the new window (envelopes start at its start).
+          if (d != null &&
+              !identical(d, before) &&
+              (d.start - c.t0).abs() < 1e-6) {
+            break;
+          }
+        }
+        ms.add(sw.elapsedMicroseconds / 1000);
+        if (sw.elapsed >= const Duration(seconds: 3)) {
+          final d = c.data;
+          debugPrint(
+            'PERF timeout: error ${c.error}, t0 ${c.t0}, data start '
+            '${d?.start} samples ${d?.samples} same ${identical(d, before)}',
+          );
+        }
+        // Let the quality and power updates finish before the next step.
+        await wait(const Duration(milliseconds: 400));
+      }
+      ms.sort();
+      final line =
+          'PERF latency $phase: p50 ${ms[15].toStringAsFixed(1)} '
+          'p90 ${ms[27].toStringAsFixed(1)} max ${ms.last.toStringAsFixed(1)} ms';
+      debugPrint(line);
+      lines.add(line);
+      timings.clear();
+    }
+
+    await latency('scroll', () => c.scrollBy(0.1));
+    await latency('window', () => c.stepWindow(c.windowS >= 20 ? -1 : 1));
+
     for (var i = 0; i < 5; i++) {
       await tester.tap(find.textContaining('Notch').first);
       await wait(const Duration(milliseconds: 600));
