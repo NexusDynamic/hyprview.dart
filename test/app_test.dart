@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hyprview/model/groups.dart';
 import 'package:hyprview/model/stream_info.dart';
 import 'package:hyprview/model/view_settings.dart';
 import 'package:hyprview/platform/files.dart';
@@ -225,6 +226,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.settings.refMode, RefMode.channel);
     expect(c.settings.refChannels, {c.lanes[2]});
+    await _settle(tester, () => c.settled);
+    await closeFiles(tester, state);
+  });
+
+  testWidgets('naming a channel relabels it and keeps its settings', (
+    tester,
+  ) async {
+    final state = await smallEeg(tester);
+    var c = state.currentTab!.controller;
+    final ch = c.lanes[1];
+    final ref = c.info.channels[ch];
+    c.setExcluded(ch, true);
+    final rect = tester.getRect(find.byType(StreamPlot));
+    final geo = PlotGeometry(rect.size, c.lanes.length);
+    await tester.longPressAt(rect.topLeft + Offset(300, geo.laneCentre(1)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Name '));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Cz');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    c = state.currentTab!.controller;
+    final i = c.info.channels.indexOf(ref);
+    expect(c.info.labels[i], 'Cz');
+    expect(c.info.renamed(i), isTrue);
+    expect(c.settings.bad, {i}); // matched by channel, not by name
+    expect(state.prefs.ports[ref.port]!.names, {ref.channel: 'Cz'});
+
+    // Port setup for other ports keeps this one's names.
+    state.setPortAssignments({99: const PortAssignment('X', Kind.other)});
+    expect(state.prefs.ports[ref.port]!.names, {ref.channel: 'Cz'});
+    await _settle(tester, () => state.currentTab!.controller.settled);
+    await closeFiles(tester, state);
+  });
+
+  testWidgets('the reference menu picks channels in a dialog', (tester) async {
+    final state = await smallEeg(tester);
+    final c = state.currentTab!.controller;
+    await tester.tap(find.textContaining('Ref:'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mean of chosen channels…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, c.info.labels[0]));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilterChip, c.info.labels[2]));
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(c.settings.refMode, RefMode.subset);
+    expect(c.settings.refChannels, {0, 2});
     await _settle(tester, () => c.settled);
     await closeFiles(tester, state);
   });

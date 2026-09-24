@@ -107,6 +107,9 @@ class FileStreamSource implements StreamSource {
   double? get derivedProgress => session.derivedProgress;
 
   @override
+  bool get indexing => !session.index.complete;
+
+  @override
   double get start {
     if (info.irregular) return 0;
     var t = double.infinity;

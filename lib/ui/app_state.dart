@@ -40,8 +40,11 @@ class TabEntry {
 /// keeps hidden and bad channels (matched by label).
 class _Remembered {
   final ViewSettings settings;
-  final List<String> labels;
-  _Remembered(this.settings, this.labels);
+
+  /// Where each channel came from, to map settings onto the new tab's
+  /// channels (their names may have changed).
+  final List<HsChannelRef> channels;
+  _Remembered(this.settings, this.channels);
 }
 
 /// Everything open in the app.
@@ -136,9 +139,11 @@ class AppState extends ChangeNotifier {
     if (!setEquals(keys, _portKeys[session])) _rebuildTabs(session);
     if (currentTab?.session == session) {
       final i = session.index;
+      final left = i.remaining;
       status = i.complete
           ? session.describe()
-          : '${session.name}: indexing ${(i.progress * 100).toStringAsFixed(0)}%';
+          : '${session.name}: indexing ${(i.progress * 100).toStringAsFixed(0)}%'
+                '${left == null ? '' : ' · about ${formatRemaining(left)} left'}';
     }
     notifyListeners();
   }
@@ -289,11 +294,12 @@ class AppState extends ChangeNotifier {
         .toSettings(labels);
     final remembered = _remembered[_rememberKey(session, g)];
     if (remembered != null) {
+      final channels = g.info.channels;
       Set<int> map(Set<int> s) => {
         for (final i in s)
-          if (i < remembered.labels.length &&
-              labels.contains(remembered.labels[i]))
-            labels.indexOf(remembered.labels[i]),
+          if (i < remembered.channels.length &&
+              channels.contains(remembered.channels[i]))
+            channels.indexOf(remembered.channels[i]),
       };
       final r = remembered.settings;
       settings = r.copyWith(
@@ -321,7 +327,7 @@ class AppState extends ChangeNotifier {
   void _remember(TabEntry t) {
     _remembered[_rememberKey(t.session, t.group)] = _Remembered(
       t.controller.settings,
-      t.group.info.labels,
+      t.group.info.channels,
     );
   }
 
@@ -346,13 +352,38 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Apply a new port setup to every open session.
+  /// Apply a new port setup to every open session. Ports not in [a] (not
+  /// open now) keep their setup.
   void setPortAssignments(Map<int, PortAssignment> a) {
-    prefs.ports = a;
+    prefs.ports = {...prefs.ports, ...a};
     prefs.save();
     for (final s in [...files, ?live]) {
       _rebuildTabs(s);
     }
+  }
+
+  /// Name channel [ref] (e.g. its cap position), or give it its device
+  /// label back with an empty [name]. Applies to that channel of every
+  /// device, like the rest of the port setup.
+  void renameChannel(HsChannelRef ref, String name, StreamInfo port) {
+    final a = prefs.ports[ref.port] ?? PortAssignment.defaultFor(port);
+    final names = {...a.names};
+    if (name.trim().isEmpty) {
+      names.remove(ref.channel);
+    } else {
+      names[ref.channel] = name.trim();
+    }
+    setPortAssignments({ref.port: a.copyWith(names: names)});
+  }
+
+  /// The port (as the device describes it) that channel [ref] belongs to.
+  StreamInfo? portOf(HsChannelRef ref) {
+    for (final s in [...files, ?live]) {
+      for (final p in _ports(s)) {
+        if (portIndex(p) == ref.port) return p;
+      }
+    }
+    return null;
   }
 
   /// Remember the labels decoded as triggers, for new tabs.

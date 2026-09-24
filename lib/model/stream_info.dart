@@ -33,7 +33,13 @@ class StreamInfo {
   /// Nominal sampling rate in Hz, 0 for irregular streams.
   final double rate;
 
+  /// Channel names: the device's, or the user's (Port setup).
   final List<String> labels;
+
+  /// The device's channel labels, e.g. `P0:ch1`, whatever the user named
+  /// the channels; empty if the same as [labels].
+  final List<String> deviceLabels;
+
   final List<String> units;
 
   /// Where each channel comes from.
@@ -45,11 +51,19 @@ class StreamInfo {
     required this.kind,
     required this.rate,
     required this.labels,
+    this.deviceLabels = const [],
     required this.units,
     required this.channels,
   });
 
   int get channelCount => labels.length;
+
+  /// The device's label of [channel].
+  String deviceLabel(int channel) =>
+      channel < deviceLabels.length ? deviceLabels[channel] : labels[channel];
+
+  /// Whether the user named [channel].
+  bool renamed(int channel) => deviceLabel(channel) != labels[channel];
 
   bool get irregular => rate <= 0;
 
@@ -69,12 +83,18 @@ class StreamInfo {
 
   List<int> get ports => {for (final c in channels) c.port}.toList();
 
-  StreamInfo copyWith({String? name, Kind? kind}) => StreamInfo(
+  StreamInfo copyWith({
+    String? name,
+    Kind? kind,
+    List<String>? labels,
+    List<String>? deviceLabels,
+  }) => StreamInfo(
     key: key,
     name: name ?? this.name,
     kind: kind ?? this.kind,
     rate: rate,
-    labels: labels,
+    labels: labels ?? this.labels,
+    deviceLabels: deviceLabels ?? this.deviceLabels,
     units: units,
     channels: channels,
   );

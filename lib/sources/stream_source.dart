@@ -34,6 +34,9 @@ abstract class StreamSource {
   /// Progress (0-1) of a derived summary being built, or null.
   double? get derivedProgress;
 
+  /// Whether a recording is still being indexed, so [end] grows.
+  bool get indexing;
+
   /// Shape of the regular stream over [t0, t1] reduced to [bins].
   Future<HsEnvelope?> envelope(
     double t0,

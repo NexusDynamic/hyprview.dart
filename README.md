@@ -63,16 +63,26 @@ flutter test
 BIG_HSD=/path/to/large.hsd flutter test test/app_test.dart
 ```
 
+On the web, recordings are indexed in a web worker built from
+`tool/hsd_worker.dart`. Run `tool/build_worker.sh` once (it writes
+`web/hsd_worker.js`, gitignored) before `flutter run -d chrome`; CI builds
+it into the release. Without it the app still works, but indexes on the
+UI thread, which is much slower.
+
 `libhyperscanner` is pinned to a tag of its git repository. `usb_serial`
 is overridden with a copy in `third_party/usb_serial` that has its Android
-build script updated for AGP 9 (see `HYPRVIEW_PATCH.md` there).
+build script updated for AGP 9, and `desktop_drop` with a copy in
+`third_party/desktop_drop` that fixes dropping files from e.g. Dolphin on
+Linux (see `HYPRVIEW_PATCH.md` in each).
 
 To work against a local libhyperscanner checkout, create
 `pubspec_overrides.yaml` (gitignored). It replaces the whole
-`dependency_overrides` section, so repeat `usb_serial`:
+`dependency_overrides` section, so repeat `desktop_drop` and `usb_serial`:
 
 ```yaml
 dependency_overrides:
+  desktop_drop:
+    path: third_party/desktop_drop
   libhyperscanner:
     path: ../libhyperscanner
   usb_serial:

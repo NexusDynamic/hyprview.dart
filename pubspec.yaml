@@ -36,6 +36,10 @@ flutter:
 # To develop against a local libhyperscanner, see pubspec_overrides.yaml in
 # the README.
 dependency_overrides:
+  # desktop_drop 0.8.4 prefers the portal transfer key on Linux, which
+  # loses drops from e.g. Dolphin; patched copy.
+  desktop_drop:
+    path: third_party/desktop_drop
   # usb_serial 0.5.2 does not build with AGP 9 (jcenter); patched copy.
   usb_serial:
     path: third_party/usb_serial

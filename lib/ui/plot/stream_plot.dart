@@ -17,12 +17,21 @@ import 'trace_painter.dart';
 /// - Ctrl + wheel, pinch: time window
 /// - Shift + wheel, sideways scroll, drag: scroll through time
 /// - tap a channel's label: exclude it (bad channel) or include it again
-/// - right-click or long-press a trace: hide, exclude, reference to it
+/// - right-click or long-press a trace: hide, exclude, reference to it,
+///   name it
 class StreamPlot extends StatefulWidget {
   final StreamController controller;
   final PlotStyle style;
 
-  const StreamPlot({super.key, required this.controller, required this.style});
+  /// Ask for a name for channel [channel] (e.g. its cap position).
+  final void Function(int channel)? onRename;
+
+  const StreamPlot({
+    super.key,
+    required this.controller,
+    required this.style,
+    this.onRename,
+  });
 
   @override
   State<StreamPlot> createState() => _StreamPlotState();
@@ -122,6 +131,8 @@ class _StreamPlotState extends State<StreamPlot> {
         if (q.flag != HsChannelFlag.ok)
           PopupMenuItem(enabled: false, child: Text('$label: ${q.reason}')),
         PopupMenuItem(value: 'hide', child: Text('Hide $label')),
+        if (widget.onRename != null)
+          PopupMenuItem(value: 'rename', child: Text('Name $label…')),
         if (info.badChannels)
           PopupMenuItem(
             value: 'bad',
@@ -152,6 +163,8 @@ class _StreamPlotState extends State<StreamPlot> {
     switch (choice) {
       case 'hide':
         c.update(s.copyWith(hidden: {...s.hidden, ch}));
+      case 'rename':
+        widget.onRename?.call(ch);
       case 'bad':
         c.toggleExcluded(ch);
       case 'ref':

@@ -109,7 +109,8 @@ class Preferences extends ChangeNotifier {
         StringListSetting(key: 'recent', defaultValue: const []),
         StringSetting(key: 'last_dir', defaultValue: ''),
         StringSetting(key: 'record_dir', defaultValue: ''),
-        // Port setup: {"<port>": {"group": ..., "kind": ...}}
+        // Port setup: {"<port>": {"group": ..., "kind": ...,
+        // "names": {"<channel>": ...}}}
         StringSetting(key: 'ports', defaultValue: '{}'),
       ],
     ),
@@ -161,6 +162,11 @@ class Preferences extends ChangeNotifier {
           int.parse(e.key): PortAssignment(
             (e.value! as Map)['group'] as String,
             Kind.values.byName((e.value! as Map)['kind'] as String),
+            names: {
+              for (final n
+                  in (((e.value! as Map)['names'] as Map?) ?? const {}).entries)
+                int.parse(n.key as String): n.value as String,
+            },
           ),
       };
     });
@@ -201,7 +207,14 @@ class Preferences extends ChangeNotifier {
       'files.record_dir': recordDir ?? '',
       'files.ports': jsonEncode({
         for (final e in ports.entries)
-          '${e.key}': {'group': e.value.group, 'kind': e.value.kind.name},
+          '${e.key}': {
+            'group': e.value.group,
+            'kind': e.value.kind.name,
+            if (e.value.names.isNotEmpty)
+              'names': {
+                for (final n in e.value.names.entries) '${n.key}': n.value,
+              },
+          },
       }),
     });
   }

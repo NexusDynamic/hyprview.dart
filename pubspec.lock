@@ -116,10 +116,9 @@ packages:
   desktop_drop:
     dependency: "direct main"
     description:
-      name: desktop_drop
-      sha256: "47ded09c85909edfed644fd4cbb5051b040d0aed5c79e7e062ea4b3b7156dbe4"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/desktop_drop"
+      relative: true
+    source: path
     version: "0.8.4"
   easy_shared_preferences:
     dependency: "direct main"
@@ -323,12 +322,10 @@ packages:
   libhyperscanner:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "v0.3.0"
-      resolved-ref: "7f64d45a90db6284dafd0306280fedfc8285c95d"
-      url: "https://gitlab.au.dk/zeyus/libhyperscanner.dart.git"
-    source: git
-    version: "0.3.0"
+      path: "../libhyperscanner"
+      relative: true
+    source: path
+    version: "0.4.0"
   lints:
     dependency: transitive
     description:

@@ -94,6 +94,24 @@ class _MainWindowState extends State<MainWindow> {
     if (result != null) app.setPortAssignments(result);
   }
 
+  Future<void> _renameChannel(StreamController c, int ch) async {
+    final info = c.info;
+    final ref = info.channels[ch];
+    final port = app.portOf(ref);
+    if (port == null) return;
+    final name = await askValue<String>(
+      context,
+      title: 'Name ${info.deviceLabel(ch)}',
+      initial: info.renamed(ch) ? info.labels[ch] : '',
+      parse: (t) => t.trim(),
+      hint:
+          'E.g. its cap position (Cz). Used for port ${ref.port} of every '
+          'device; empty for the device label. All names: Port setup.',
+      keyboardType: TextInputType.text,
+    );
+    if (name != null) app.renameChannel(ref, name, port);
+  }
+
   Future<void> _decoderSettings(StreamController c) async {
     final result = await showDecoderSettings(context, prefs.manchester);
     if (result == null) return;
@@ -568,7 +586,12 @@ class _MainWindowState extends State<MainWindow> {
           ),
         ),
         Expanded(
-          child: StreamPlot(key: ObjectKey(c), controller: c, style: style),
+          child: StreamPlot(
+            key: ObjectKey(c),
+            controller: c,
+            style: style,
+            onRename: (ch) => _renameChannel(c, ch),
+          ),
         ),
         if (!c.live) OverviewStrip(controller: c, style: style),
         if (!c.live) _scrollRow(c),

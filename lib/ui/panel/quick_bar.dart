@@ -196,47 +196,14 @@ class QuickBar extends StatelessWidget {
             onPressed: () => c.update(s.copyWith(refMode: m)),
             child: Text(m.label),
           ),
-        SubmenuButton(
-          leadingIcon: Icon(
-            s.refMode == RefMode.channel ? Icons.check : null,
-            size: 18,
+        // A dialog rather than a submenu: a list of 32 or more channels
+        // does not fit beside the menu.
+        for (final m in [RefMode.channel, RefMode.subset])
+          MenuItemButton(
+            leadingIcon: Icon(s.refMode == m ? Icons.check : null, size: 18),
+            onPressed: () => _pickReference(context, c, m),
+            child: Text('${m.label}…'),
           ),
-          menuChildren: [
-            for (var ch = 0; ch < info.channelCount; ch++)
-              MenuItemButton(
-                leadingIcon: Icon(
-                  s.refMode == RefMode.channel && s.refChannels.contains(ch)
-                      ? Icons.check
-                      : null,
-                  size: 18,
-                ),
-                onPressed: () => c.useAsReference(ch),
-                child: Text(info.labels[ch]),
-              ),
-          ],
-          child: const Text('One channel'),
-        ),
-        SubmenuButton(
-          leadingIcon: Icon(
-            s.refMode == RefMode.subset ? Icons.check : null,
-            size: 18,
-          ),
-          menuChildren: [
-            for (var ch = 0; ch < info.channelCount; ch++)
-              MenuItemButton(
-                closeOnActivate: false,
-                leadingIcon: Icon(
-                  s.refMode == RefMode.subset && s.refChannels.contains(ch)
-                      ? Icons.check_box
-                      : Icons.check_box_outline_blank,
-                  size: 18,
-                ),
-                onPressed: () => c.toggleInReferenceSet(ch),
-                child: Text(info.labels[ch]),
-              ),
-          ],
-          child: const Text('Mean of chosen channels'),
-        ),
       ],
       builder: (context, menu, _) => Tooltip(
         message: 'Reference: ${c.referenceSummary}',
@@ -257,6 +224,67 @@ class QuickBar extends StatelessWidget {
       ),
     );
   }
+
+  /// Pick the reference channel ([RefMode.channel]) or the channels whose
+  /// mean is the reference ([RefMode.subset]). Changes apply as they are
+  /// made.
+  static Future<void> _pickReference(
+    BuildContext context,
+    StreamController c,
+    RefMode mode,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(
+        mode == RefMode.channel
+            ? 'Reference to one channel'
+            : 'Reference to the mean of chosen channels',
+      ),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: ListenableBuilder(
+            listenable: c,
+            builder: (context, _) => ChannelChips(
+              info: c.info,
+              selected: (ch) =>
+                  c.settings.refMode == mode &&
+                  c.settings.refChannels.contains(ch),
+              onSelected: (ch) {
+                if (mode == RefMode.channel) {
+                  c.useAsReference(ch);
+                  Navigator.pop(context);
+                } else if (c.settings.refMode != RefMode.subset) {
+                  // Start a new set rather than adding to one channel.
+                  c.update(
+                    c.settings.copyWith(
+                      refMode: RefMode.subset,
+                      refChannels: {ch},
+                    ),
+                  );
+                } else {
+                  c.toggleInReferenceSet(ch);
+                }
+              },
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        if (mode == RefMode.subset)
+          TextButton(
+            onPressed: () => c.update(
+              c.settings.copyWith(refMode: RefMode.recorded, refChannels: {}),
+            ),
+            child: const Text('Clear'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(mode == RefMode.channel ? 'Cancel' : 'Done'),
+        ),
+      ],
+    ),
+  );
 
   /// Channels flagged by the quality check and not yet excluded, or null
   /// when there are none.

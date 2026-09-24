@@ -89,6 +89,18 @@ void main() {
       expect(settle(100, null), 100);
     });
 
+    test('formatRemaining', () {
+      expect(formatRemaining(Duration.zero), '1 s');
+      expect(formatRemaining(const Duration(seconds: 42)), '42 s');
+      expect(formatRemaining(const Duration(seconds: 83)), '1 min 20 s');
+      expect(formatRemaining(const Duration(seconds: 118)), '2 min');
+      expect(
+        formatRemaining(const Duration(minutes: 65, seconds: 10)),
+        '1 h 5 min',
+      );
+      expect(formatRemaining(const Duration(minutes: 120)), '2 h');
+    });
+
     test('parseHz and formatHz', () {
       expect(parseHz('0,5 Hz'), 0.5);
       expect(parseHz('off'), isNull);
@@ -234,6 +246,30 @@ void main() {
         ['Port 0 (EEG)', 'Port 1 (Neck)'],
       );
       expect(groups.last.info.kind, Kind.emg);
+    });
+
+    test('channel names replace labels; device labels are kept', () {
+      final groups = buildGroups(
+        [
+          port(0, 'eeg', 500, 8),
+          port(1, 'eeg', 500, 8),
+          port(5, 'emg', 2000, 4),
+        ],
+        const {
+          0: PortAssignment('EEG', Kind.eeg, names: {0: 'Fp1', 1: 'Fp2'}),
+          1: PortAssignment('EEG', Kind.eeg, names: {7: 'Cz'}),
+          5: PortAssignment('EMG', Kind.emg, names: {0: 'LHin'}),
+        },
+      );
+      final eeg = groups.first.info;
+      expect(eeg.labels.take(3), ['Fp1', 'Fp2', 'P0:ch3']);
+      expect(eeg.labels.last, 'Cz');
+      expect(eeg.deviceLabel(15), 'P1:ch8');
+      expect(eeg.renamed(15), isTrue);
+      expect(eeg.renamed(2), isFalse);
+      final emg = groups.last.info;
+      expect(emg.labels, ['LHin', 'ch2', 'ch3', 'ch4']);
+      expect(emg.deviceLabel(0), 'ch1');
     });
   });
 }

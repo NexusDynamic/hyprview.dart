@@ -128,6 +128,7 @@ build:web:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends zip >/dev/null
     - *upload
     - flutter build web --wasm --release --base-href "$WEB_BASE_HREF" --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
+    - tool/build_worker.sh build/web/hsd_worker.js
     - mkdir -p dist
     - (cd build/web && zip -qr "$CI_PROJECT_DIR/dist/hyprview-$VERSION-web.zip" .)
     - upload "dist/hyprview-$VERSION-web.zip"

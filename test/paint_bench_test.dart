@@ -29,6 +29,8 @@ class _Synthetic implements StreamSource {
   Listenable get changes => _changes;
   @override
   double? get derivedProgress => null;
+  @override
+  bool get indexing => false;
 
   @override
   Future<HsEnvelope?> envelope(

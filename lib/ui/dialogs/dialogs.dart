@@ -298,8 +298,8 @@ class _PreferencesDialogState extends State<_PreferencesDialog> {
   }
 }
 
-/// Port setup: the signal type and tab name of each port. Ports with the
-/// same tab name and rate are shown together.
+/// Port setup: the signal type, tab name and channel names of each port.
+/// Ports with the same tab name and rate are shown together.
 Future<Map<int, PortAssignment>?> showPortSetup(
   BuildContext context,
   List<StreamInfo> ports,
@@ -337,13 +337,21 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
     super.dispose();
   }
 
+  /// The device's kinds and tab names. Channel names stay: they are not
+  /// the device's to reset.
   void _reset() => setState(() {
     for (final p in widget.ports) {
       final d = PortAssignment.defaultFor(p);
-      _a[portIndex(p)] = d;
+      _a[portIndex(p)] = d.copyWith(names: _a[portIndex(p)]!.names);
       _names[portIndex(p)]!.text = d.group;
     }
   });
+
+  Future<void> _editNames(StreamInfo p) async {
+    final i = portIndex(p);
+    final names = await showChannelNames(context, p, _a[i]!.names);
+    if (names != null) setState(() => _a[i] = _a[i]!.copyWith(names: names));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +368,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
           DropdownMenuItem(value: k, child: Text(k.label)),
       ],
       onChanged: (k) => setState(
-        () => _a[portIndex(p)] = PortAssignment(_a[portIndex(p)]!.group, k!),
+        () => _a[portIndex(p)] = _a[portIndex(p)]!.copyWith(kind: k),
       ),
     );
     Widget name(StreamInfo p) => TextField(
@@ -370,12 +378,23 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
         labelText: narrow ? 'Tab name' : null,
       ),
       onChanged: (v) => setState(
-        () => _a[portIndex(p)] = PortAssignment(
-          v.trim().isEmpty ? 'Port ${portIndex(p)}' : v.trim(),
-          _a[portIndex(p)]!.kind,
+        () => _a[portIndex(p)] = _a[portIndex(p)]!.copyWith(
+          group: v.trim().isEmpty ? 'Port ${portIndex(p)}' : v.trim(),
         ),
       ),
     );
+    Widget names(StreamInfo p) {
+      final n = _a[portIndex(p)]!.names.length;
+      return TextButton(
+        onPressed: () => _editNames(p),
+        child: Text(
+          n > 0
+              ? '$n/${p.channelCount} named'
+              : (narrow ? 'Channel names…' : 'Name…'),
+        ),
+      );
+    }
+
     String detected(StreamInfo p) =>
         '${p.kind.label} · '
         '${p.irregular ? 'irregular' : '${formatNumber(p.rate)} Hz'}';
@@ -411,6 +430,10 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                               Expanded(child: name(p)),
                             ],
                           ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: names(p),
+                          ),
                         ],
                       ),
                     ),
@@ -423,6 +446,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                     2: FixedColumnWidth(70),
                     3: FixedColumnWidth(120),
                     4: FlexColumnWidth(),
+                    5: FixedColumnWidth(110),
                   },
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   children: [
@@ -434,6 +458,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                           'Channels',
                           'Signal type',
                           'Tab name',
+                          'Channel names',
                         ])
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
@@ -449,6 +474,7 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
                           Text('${p.channelCount}'),
                           kind(p),
                           name(p),
+                          names(p),
                         ],
                       ),
                   ],
@@ -473,6 +499,149 @@ class _PortSetupDialogState extends State<_PortSetupDialog> {
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _a),
+          child: const Text('OK'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Names for the channels of [port] (e.g. cap positions), by channel
+/// index; null if cancelled.
+Future<Map<int, String>?> showChannelNames(
+  BuildContext context,
+  StreamInfo port,
+  Map<int, String> names,
+) => showDialog<Map<int, String>>(
+  context: context,
+  builder: (_) => _ChannelNamesDialog(port, names),
+);
+
+class _ChannelNamesDialog extends StatefulWidget {
+  final StreamInfo port;
+  final Map<int, String> names;
+  const _ChannelNamesDialog(this.port, this.names);
+
+  @override
+  State<_ChannelNamesDialog> createState() => _ChannelNamesDialogState();
+}
+
+class _ChannelNamesDialogState extends State<_ChannelNamesDialog> {
+  late final List<TextEditingController> _fields = [
+    for (var c = 0; c < widget.port.channelCount; c++)
+      TextEditingController(text: widget.names[c] ?? ''),
+  ];
+  final _list = TextEditingController();
+
+  @override
+  void dispose() {
+    for (final f in _fields) {
+      f.dispose();
+    }
+    _list.dispose();
+    super.dispose();
+  }
+
+  /// Fill the fields in order from a pasted list: separated by commas,
+  /// semicolons, tabs or new lines (e.g. a spreadsheet column).
+  void _fill() {
+    final names = _list.text
+        .split(RegExp(r'[,;\t\n\r]+'))
+        .map((n) => n.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+    if (names.length < 2 && _list.text.trim().contains(' ')) {
+      names
+        ..clear()
+        ..addAll(_list.text.trim().split(RegExp(r'\s+')));
+    }
+    setState(() {
+      for (var c = 0; c < _fields.length && c < names.length; c++) {
+        _fields[c].text = names[c];
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.port;
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text('Channel names · port ${portIndex(p)}'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Names replace the device\'s labels (shown next to them) on '
+                'port ${portIndex(p)} of every device and recording. Leave '
+                'a name empty to keep the device\'s label.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _list,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        labelText: 'Paste a list',
+                        hintText: 'Fp1, Fp2, F3, …',
+                      ),
+                      onSubmitted: (_) => _fill(),
+                    ),
+                  ),
+                  TextButton(onPressed: _fill, child: const Text('Fill')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (var c = 0; c < _fields.length; c++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 90,
+                        child: Text(
+                          p.deviceLabel(c),
+                          style: theme.textTheme.bodySmall,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _fields[c],
+                          decoration: const InputDecoration(isDense: true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => setState(() {
+            for (final f in _fields) {
+              f.clear();
+            }
+          }),
+          child: const Text('Clear all'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, {
+            for (var c = 0; c < _fields.length; c++)
+              if (_fields[c].text.trim().isNotEmpty) c: _fields[c].text.trim(),
+          }),
           child: const Text('OK'),
         ),
       ],

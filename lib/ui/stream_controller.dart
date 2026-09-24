@@ -76,6 +76,12 @@ class StreamController extends ChangeNotifier {
   final _powerPipe = _Pipe();
   final _qualityPipe = _Pipe();
   Timer? _liveTimer;
+
+  /// Pending refresh while a recording is indexed, see [_onSourceChanged].
+  Timer? _indexTimer;
+
+  /// [StreamSource.end] when the window's data was last fetched.
+  double _fetchedEnd = 0;
   DateTime _lastPower = DateTime(0);
   DateTime _lastQuality = DateTime(0);
 
@@ -151,6 +157,8 @@ class StreamController extends ChangeNotifier {
     } else {
       _liveTimer?.cancel();
       _liveTimer = null;
+      _indexTimer?.cancel();
+      _indexTimer = null;
     }
   }
 
@@ -513,8 +521,24 @@ class StreamController extends ChangeNotifier {
       });
       return;
     }
-    // A file: index growth or a finished derived summary.
-    if (!source.live && _t0 < source.start) _t0 = source.start;
+    if (source.indexing) {
+      // Index growth: refetching everything on every snapshot slows
+      // indexing down where it shares the thread (the web). Refresh about
+      // once a second, and the window only if it reaches newly indexed
+      // data.
+      _indexTimer ??= Timer(const Duration(seconds: 1), () {
+        _indexTimer = null;
+        if (!_active) return;
+        if (_t0 < source.start) _t0 = source.start;
+        final grown = _data == null || t1 > _fetchedEnd;
+        _changed(data: grown, overview: true, power: grown, quality: grown);
+      });
+      return;
+    }
+    // A file: indexing finished, or a derived summary.
+    _indexTimer?.cancel();
+    _indexTimer = null;
+    if (_t0 < source.start) _t0 = source.start;
     _changed(data: true, overview: true, power: true, quality: true);
   }
 
@@ -547,6 +571,7 @@ class StreamController extends ChangeNotifier {
     final hadData = _data != null;
     final oldError = error;
     var scales = false;
+    _fetchedEnd = source.end;
     try {
       final d = await source.envelope(t0, t1, _bins, spec);
       if (_disposed) return;
@@ -754,6 +779,7 @@ class StreamController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _liveTimer?.cancel();
+    _indexTimer?.cancel();
     _frame.dispose();
     source.changes.removeListener(_onSourceChanged);
     _heatmap?.dispose();

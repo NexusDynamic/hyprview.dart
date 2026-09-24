@@ -350,8 +350,20 @@ class ControlsPanel extends StatelessWidget {
                     swatch(ch),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        info.labels[ch],
+                      child: Text.rich(
+                        TextSpan(
+                          text: info.labels[ch],
+                          children: [
+                            if (info.renamed(ch))
+                              TextSpan(
+                                text: '  ${info.deviceLabel(ch)}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: theme.hintColor,
+                                ),
+                              ),
+                          ],
+                        ),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13,
@@ -498,19 +510,12 @@ class ControlsPanel extends StatelessWidget {
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (var ch = 0; ch < info.channelCount; ch++)
-                        FilterChip(
-                          label: Text(info.labels[ch]),
-                          selected: s.refChannels.contains(ch),
-                          onSelected: (_) => s.refMode == RefMode.channel
-                              ? c.useAsReference(ch)
-                              : c.toggleInReferenceSet(ch),
-                        ),
-                    ],
+                  ChannelChips(
+                    info: info,
+                    selected: s.refChannels.contains,
+                    onSelected: (ch) => s.refMode == RefMode.channel
+                        ? c.useAsReference(ch)
+                        : c.toggleInReferenceSet(ch),
                   ),
                 ],
               ],

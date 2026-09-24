@@ -49,3 +49,7 @@ app.*.map.json
 
 # Local dependency overrides (see README)
 pubspec_overrides.yaml
+
+# Built by tool/build_worker.sh
+/web/hsd_worker.js
+/web/hsd_worker.js.map

@@ -345,6 +345,9 @@ class LiveStreamSource implements StreamSource {
   double? get derivedProgress => null;
 
   @override
+  bool get indexing => false;
+
+  @override
   double get end => session.now;
 
   @override

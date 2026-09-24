@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:libhyperscanner/libhyperscanner.dart';
 
 import 'settings/prefs.dart';
 import 'ui/app_state.dart';
@@ -8,6 +10,8 @@ import 'ui/widgets/widgets.dart';
 /// Opens the .hsd files given on the command line (desktop).
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Index recordings off the UI thread (tool/build_worker.sh).
+  if (kIsWeb) HsdFile.webWorkerUrl = 'hsd_worker.js';
   final prefs = Preferences();
   await prefs.load();
   runApp(HyprviewApp(prefs: prefs, files: args));

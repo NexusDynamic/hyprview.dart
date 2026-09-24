@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'stream_info.dart';
 
 enum ScaleMode {
@@ -273,6 +275,19 @@ class KindDefaults {
 }
 
 String formatHz(double? value) => value == null ? 'Off' : '${_g(value)} Hz';
+
+/// A rough time left: "5 s", "3 min 20 s", "1 h 5 min".
+String formatRemaining(Duration d) {
+  final s = d.inSeconds;
+  if (s < 60) return '${math.max(1, s)} s';
+  if (s < 3600) {
+    // Nearer 10 s is enough past a minute.
+    final r = (s / 10).round() * 10;
+    return r % 60 == 0 ? '${r ~/ 60} min' : '${r ~/ 60} min ${r % 60} s';
+  }
+  final m = (s / 60).round();
+  return m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${m % 60} min';
+}
 
 /// "0.5 Hz" -> 0.5; "off", "" or "0" -> null. Accepts a decimal comma.
 /// Throws [FormatException] if the text is not a frequency.

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../display/scale.dart';
+import '../../model/stream_info.dart';
 import '../../model/view_settings.dart';
 
 /// Whether the app runs on a touch-first platform (phones and tablets),
@@ -317,8 +318,65 @@ class ChipMenu<T> extends StatelessWidget {
   }
 }
 
-/// Ask for a number, e.g. a custom frequency; null if cancelled. [parse]
-/// turns the text into the value or throws [FormatException].
+/// The channels of a stream as chips to pick from, under a heading per
+/// port when the stream has several. A named channel shows its device
+/// label in a tooltip.
+class ChannelChips extends StatelessWidget {
+  final StreamInfo info;
+  final bool Function(int channel) selected;
+  final ValueChanged<int> onSelected;
+
+  const ChannelChips({
+    super.key,
+    required this.info,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final byPort = <int, List<int>>{};
+    for (var ch = 0; ch < info.channelCount; ch++) {
+      (byPort[info.channels[ch].port] ??= []).add(ch);
+    }
+    Widget chip(int ch) {
+      final c = FilterChip(
+        label: Text(info.labels[ch]),
+        selected: selected(ch),
+        onSelected: (_) => onSelected(ch),
+      );
+      return info.renamed(ch)
+          ? Tooltip(message: info.deviceLabel(ch), child: c)
+          : c;
+    }
+
+    Widget wrap(List<int> chans) => Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [for (final ch in chans) chip(ch)],
+    );
+    if (byPort.length == 1) return wrap(byPort.values.first);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final e in byPort.entries) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 4),
+            child: Text(
+              'Port ${e.key}',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+          wrap(e.value),
+        ],
+      ],
+    );
+  }
+}
+
+/// Ask for a value, e.g. a custom frequency or a channel name; null if
+/// cancelled. [parse] turns the text into the value or throws
+/// [FormatException].
 Future<T?> askValue<T>(
   BuildContext context, {
   required String title,
@@ -326,47 +384,92 @@ Future<T?> askValue<T>(
   required T Function(String) parse,
   String? suffix,
   String? hint,
+  TextInputType keyboardType = const TextInputType.numberWithOptions(
+    decimal: true,
+  ),
 }) async {
-  final text = TextEditingController(text: initial);
-  String? error;
   final result = await showDialog<(T,)>(
     context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        void submit() {
-          try {
-            Navigator.pop(context, (parse(text.text),));
-          } on FormatException {
-            setState(() => error = 'Not a valid value');
-          }
-        }
-
-        return AlertDialog(
-          title: Text(title),
-          content: TextField(
-            controller: text,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              suffixText: suffix,
-              helperText: hint,
-              errorText: error,
-            ),
-            onSubmitted: (_) => submit(),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(onPressed: submit, child: const Text('OK')),
-          ],
-        );
-      },
+    builder: (_) => _AskValueDialog<T>(
+      title: title,
+      initial: initial,
+      parse: parse,
+      suffix: suffix,
+      hint: hint,
+      keyboardType: keyboardType,
     ),
   );
-  text.dispose();
   return result?.$1;
+}
+
+/// Owns its text controller, so it is disposed only once the dialog has
+/// finished closing.
+class _AskValueDialog<T> extends StatefulWidget {
+  final String title;
+  final String initial;
+  final T Function(String) parse;
+  final String? suffix;
+  final String? hint;
+  final TextInputType keyboardType;
+
+  const _AskValueDialog({
+    required this.title,
+    required this.initial,
+    required this.parse,
+    this.suffix,
+    this.hint,
+    required this.keyboardType,
+  });
+
+  @override
+  State<_AskValueDialog<T>> createState() => _AskValueDialogState<T>();
+}
+
+class _AskValueDialogState<T> extends State<_AskValueDialog<T>> {
+  late final _text = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.initial.length,
+    );
+  String? _error;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    try {
+      Navigator.pop(context, (widget.parse(_text.text),));
+    } on FormatException {
+      setState(() => _error = 'Not a valid value');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      keyboardType: widget.keyboardType,
+      decoration: InputDecoration(
+        suffixText: widget.suffix,
+        helperText: widget.hint,
+        helperMaxLines: 3,
+        errorText: _error,
+      ),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('OK')),
+    ],
+  );
 }
 
 /// The dashed outline and message shown while files are dragged over the
