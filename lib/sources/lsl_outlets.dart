@@ -140,8 +140,15 @@ class _MarkerFeed {
       settings: settings,
       tEnd: now,
     );
-    for (final w in words) {
-      if (w.value != null) outlet.pushStrings(['${w.value}'], w.t + offset);
+    final done = [
+      for (final w in words)
+        if (w.value != null) w,
+    ];
+    if (done.isNotEmpty) {
+      outlet.pushStrings(
+        [for (final w in done) '${w.value}'],
+        [for (final w in done) w.t + offset],
+      );
     }
     _t.removeRange(0, consumed);
     _level.removeRange(0, consumed);
@@ -433,11 +440,17 @@ class _ReplayEvents {
   }
 
   void collect(double target, double offset) {
+    final texts = <String>[];
+    final times = <double>[];
     while (_i < due.length && due[_i].t < target) {
       final d = due[_i++];
       if (d.values != null) out?.add(d.values!, 0, d.t + offset);
-      if (d.text != null) markers?.pushStrings([d.text!], d.t + offset);
+      if (d.text != null) {
+        texts.add(d.text!);
+        times.add(d.t + offset);
+      }
     }
+    if (texts.isNotEmpty) markers?.pushStrings(texts, times);
   }
 }
 

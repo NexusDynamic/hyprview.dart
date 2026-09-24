@@ -1,5 +1,10 @@
 # hyprview changelog
 
+## 0.5.1
+
+- LSL updated with newer liblsl api
+- Android build (CI) fix
+
 ## 0.5.0
 
 - LSL (desktop and Android; not on the web): view any LSL stream on the

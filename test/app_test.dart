@@ -473,7 +473,7 @@ void main() {
         (2.0, 'stimulus A'),
         (3.2, 'resp'),
       ]) {
-        await markers.pushStrings([m], t + dt);
+        await markers.pushStrings([m], [t + dt]);
       }
     });
     await _settle(tester, () => state.tabs.length == 2);

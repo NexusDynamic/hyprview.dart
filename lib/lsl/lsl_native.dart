@@ -1,12 +1,8 @@
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter_multicast_lock/flutter_multicast_lock.dart';
 import 'package:liblsl/lsl.dart';
-import 'package:liblsl/native_liblsl.dart'
-    show lsl_copy_streaminfo, lsl_push_sample_strt, LSL_IRREGULAR_RATE;
 
 import 'package:permission_handler/permission_handler.dart';
 
@@ -79,9 +75,7 @@ class _NativeLsl implements LslBackend {
       throw StateError('${stream.name} is no longer on the network');
     }
     // The inlet gets its own copy: the discovery's may be freed any time.
-    final info = LSLStreamInfo.fromStreamInfo(
-      lsl_copy_streaminfo(source.streamInfo),
-    );
+    final info = source.copy();
     final LSLInlet inlet;
     try {
       inlet = await LSL.createInlet<dynamic>(
@@ -143,19 +137,16 @@ class _NativeLsl implements LslBackend {
         if (e.value.isNotEmpty) group.addChildValue(e.key, e.value);
       }
     }
-    final strings = spec.format == LslFormat.string;
     try {
       final outlet = await LSL.createOutlet(
         streamInfo: info,
         chunkSize: options.chunkSize,
         maxBuffer: options.bufferS,
         transportOptions: {
-          if (options.syncBlocking && !strings)
+          // liblsl has no blocking transport for strings.
+          if (options.syncBlocking && spec.format != LslFormat.string)
             LSLTransportOptions.syncBlocking,
         },
-        // String (marker) outlets push rarely and need time stamps, which
-        // only the native call takes (see _Outlet.pushStrings).
-        useIsolates: !strings,
       );
       return _Outlet(spec, outlet, info);
     } catch (_) {
@@ -180,13 +171,8 @@ List<LslChannel> _channelsOf(LSLStreamInfoWithMetadata info, int n) {
   final out = <LslChannel>[];
   final channels = info.description.value.childNamed('channels');
   var ch = channels?.childNamed('channel');
-  String value(LSLXmlNode node, String name) {
-    try {
-      return node.childNamed(name)?.textValue.trim() ?? '';
-    } catch (_) {
-      return '';
-    }
-  }
+  String value(LSLXmlNode node, String name) =>
+      node.childValueNamed(name).trim();
 
   while (ch != null && !ch.isEmpty() && out.length < n) {
     final label = value(ch, 'label');
@@ -340,22 +326,11 @@ class _Outlet implements LslOutlet {
   }
 
   @override
-  Future<void> pushStrings(List<String> values, double time) async {
-    if (_closed) return;
-    // liblsl.dart's pushSample has no time stamp, and string chunks are not
-    // supported; the outlet is in direct mode, so call liblsl itself.
-    final ptrs = calloc<Pointer<Char>>(values.length);
-    try {
-      for (var i = 0; i < values.length; i++) {
-        ptrs[i] = values[i].toNativeUtf8(allocator: calloc).cast();
-      }
-      lsl_push_sample_strt(_outlet.outlet, ptrs, time);
-    } finally {
-      for (var i = 0; i < values.length; i++) {
-        if (ptrs[i] != nullptr) calloc.free(ptrs[i]);
-      }
-      calloc.free(ptrs);
-    }
+  Future<void> pushStrings(List<String> values, List<double> times) async {
+    if (_closed || values.isEmpty) return;
+    await _outlet.pushChunk([
+      for (final v in values) [v],
+    ], timestamps: times);
   }
 
   @override

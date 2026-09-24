@@ -119,8 +119,8 @@ void main() {
     await inlet.pull(1);
     await Future<void>.delayed(const Duration(milliseconds: 500));
     final t = lsl.clock() - 2;
-    await outlet.pushStrings(['start'], t);
-    await outlet.pushStrings(['42'], t + 1);
+    await outlet.pushStrings(['start'], [t]);
+    await outlet.pushStrings(['42'], [t + 1]);
     final chunks = await _pullN(inlet, 2);
     expect([for (final c in chunks) ...c.strings!], ['start', '42']);
     final times = [for (final c in chunks) ...c.times];
@@ -182,8 +182,8 @@ void main() {
       ]),
       Float64List.fromList([for (final i in kept) t + i / 100]),
     );
-    await markers.pushStrings(['go'], t + 0.5);
-    await markers.pushStrings(['7'], t + 1.5);
+    await markers.pushStrings(['go'], [t + 0.5]);
+    await markers.pushStrings(['7'], [t + 1.5]);
     for (var i = 0; i < 100 && session.received < kept.length; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }

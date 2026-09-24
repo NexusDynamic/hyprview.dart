@@ -133,8 +133,9 @@ abstract class LslOutlet {
   /// [times] on the LSL clock.
   Future<void> push(Float32List values, Float64List times);
 
-  /// Push one sample of a string stream.
-  Future<void> pushStrings(List<String> values, double time);
+  /// Push samples of a single-channel string stream: [values][i] stamped
+  /// with [times][i] on the LSL clock.
+  Future<void> pushStrings(List<String> values, List<double> times);
 
   Future<bool> hasConsumers();
 
