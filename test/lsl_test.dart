@@ -11,6 +11,8 @@ import 'package:hyprview/hyperscanner/file_session.dart';
 import 'package:hyprview/hyperscanner/live_session.dart';
 import 'package:hyprview/hyperscanner/lsl_outlets.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
+import 'package:signal_viewer_xdf/signal_viewer_xdf.dart';
+import 'package:xdf/xdf.dart';
 
 import 'support/fake_device.dart';
 
@@ -46,6 +48,15 @@ Future<List<LslChunk>> _pullN(LslInlet inlet, int n) async {
     }
   }
   return chunks;
+}
+
+/// Collects written bytes.
+class _Bytes implements Sink<List<int>> {
+  final builder = BytesBuilder();
+  @override
+  void add(List<int> data) => builder.add(data);
+  @override
+  void close() {}
 }
 
 void main() {
@@ -356,6 +367,157 @@ void main() {
     await inlet.close();
     await replay.close();
     await file.close();
+    discovery.close();
+  });
+
+  test('streams are recorded to XDF, like LabRecorder', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final eeg = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'hyprview_rec_$id',
+        type: 'EEG',
+        channelCount: 2,
+        rate: 100,
+        sourceId: 'rec_$id',
+        channels: const [
+          LslChannel('Cz', unit: 'microvolts'),
+          LslChannel('Pz', unit: 'microvolts'),
+        ],
+      ),
+      const LslOutletOptions(),
+    );
+    final markers = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'hyprview_rec_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        rate: 0,
+        format: LslFormat.string,
+        sourceId: 'rec_markers_$id',
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    final out = _Bytes();
+    final recorder = await LslRecorder.start(
+      [
+        await _find(discovery, 'hyprview_rec_$id'),
+        await _find(discovery, 'hyprview_rec_markers_$id'),
+      ],
+      out,
+      offsetInterval: const Duration(milliseconds: 300),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final t = lsl.clock();
+    await eeg.push(
+      Float32List.fromList([
+        for (var i = 0; i < 150; i++) ...[i.toDouble(), -i.toDouble()],
+      ]),
+      Float64List.fromList([for (var i = 0; i < 150; i++) t + i / 100]),
+    );
+    await markers.pushStrings(['start', 'stop'], [t, t + 1.49]);
+    for (var i = 0; i < 100 && recorder.sampleCount < 152; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await recorder.stop();
+    await eeg.close();
+    await markers.close();
+    discovery.close();
+
+    final rec = loadXdf(out.builder.takeBytes());
+    expect(rec.header!.getElement('datetime'), isNotNull);
+    final s = rec.stream('hyprview_rec_$id')!;
+    expect(s.length, 150);
+    expect(s.info.type, 'EEG');
+    expect(s.info.label(0), 'Cz');
+    expect(s.info.unit(1), 'microvolts');
+    expect(s.info.sourceId, 'rec_$id');
+    expect(s.channels[0][149], 149);
+    expect(s.channels[1][10], -10);
+    expect(s.footer!.sampleCount, 150);
+    expect(s.clockTimes.length, greaterThanOrEqualTo(2));
+    // Same computer: the offsets are ~0, so the time stamps stay put.
+    expect(s.timestamps.first, closeTo(t, 0.01));
+    expect(s.effectiveRate, closeTo(100, 0.01));
+    final m = rec.stream('hyprview_rec_markers_$id')!;
+    expect(m.strings.map((x) => x.single), ['start', 'stop']);
+    expect(m.timestamps.last - m.timestamps.first, closeTo(1.49, 1e-3));
+  });
+
+  test('an XDF recording is replayed over LSL', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final out = _Bytes();
+    final w = XdfWriter(out);
+    w.addStream(
+      1,
+      XdfStreamInfo(
+        name: 'xdf_replay_$id',
+        type: 'EEG',
+        channelCount: 2,
+        nominalRate: 100,
+        channels: const [XdfChannel(label: 'C3'), XdfChannel(label: 'C4')],
+      ),
+    );
+    w.addStream(
+      2,
+      XdfStreamInfo(
+        name: 'xdf_replay_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        format: XdfFormat.string,
+      ),
+    );
+    w.writeSamples(
+      1,
+      [for (var i = 0; i < 150; i++) 500 + i / 100],
+      [
+        for (var i = 0; i < 150; i++) ...[i.toDouble(), 1000 - i.toDouble()],
+      ],
+    );
+    w.writeStrings(2, [500.2, 501.0], ['a', 'b']);
+    await w.close();
+    final session = await XdfSession.open(
+      'r.xdf',
+      ByteSourceSpec.bytes(out.builder.takeBytes()),
+    );
+    await session.file.indexed;
+
+    final replay = await LslReplay.start(session);
+    expect(replay.streamCount, 2);
+    final discovery = lsl.discover();
+    // No dejittering, so time stamps are as sent.
+    const options = LslInletOptions(dejitter: false);
+    final eeg = await LslSession.open(
+      await _find(discovery, 'xdf_replay_$id'),
+      options,
+    );
+    final markers = await LslSession.open(
+      await _find(discovery, 'xdf_replay_markers_$id'),
+      options,
+    );
+    expect(eeg.info.type, 'EEG');
+    expect(eeg.info.labels, ['C3', 'C4']);
+    expect(markers.info.irregular, isTrue);
+    for (var i = 0; i < 200 && !replay.finished; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(replay.finished, isTrue);
+    // The inlet may connect after the first samples went out.
+    expect(eeg.received, greaterThan(100));
+    final source = LiveStreamSource(eeg, eeg.info);
+    final win = (await source.read(0, eeg.now, DerivedSpec.none))!;
+    final last = win.channels[0].lastWhere((v) => !v.isNaN);
+    expect(last, 149);
+    expect(win.channels[1].lastWhere((v) => !v.isNaN), 1000 - 149);
+    final e = LiveStreamSource(markers, markers.info).events();
+    expect(e.text![0].last, 'b');
+
+    await replay.close();
+    await eeg.close();
+    await markers.close();
+    await session.close();
     discovery.close();
   });
 }
