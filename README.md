@@ -5,6 +5,8 @@ macOS, Windows), the web (Chrome, Edge) and mobile, with Lab Streaming Layer
 (LSL) support outside the web. It is a Flutter port of the PySide6
 `hyperscanner-viewer`.
 
+**Check it out in action (Sans LSL functionality, that is only available in the app versions): [https://nozzle.localhose.com/hyprview/](https://nozzle.localhose.com/hyprview/)**
+
 ## Features
 
 - **Large recordings.** Files of a gigabyte or more open in seconds and stay
