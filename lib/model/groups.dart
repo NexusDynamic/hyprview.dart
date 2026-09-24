@@ -53,7 +53,7 @@ class StreamGroup {
   bool get merged => members.length > 1;
 }
 
-int portIndex(StreamInfo port) => port.channels.first.port;
+int portIndex(StreamInfo port) => port.channels.first.stream;
 
 /// "0–3, 5" for ports 0, 1, 2, 3, 5.
 String portList(List<int> ports) {

@@ -256,11 +256,11 @@ void main() {
     expect(c.info.labels[i], 'Cz');
     expect(c.info.renamed(i), isTrue);
     expect(c.settings.bad, {i}); // matched by channel, not by name
-    expect(state.prefs.ports[ref.port]!.names, {ref.channel: 'Cz'});
+    expect(state.prefs.ports[ref.stream]!.names, {ref.channel: 'Cz'});
 
     // Port setup for other ports keeps this one's names.
     state.setPortAssignments({99: const PortAssignment('X', Kind.other)});
-    expect(state.prefs.ports[ref.port]!.names, {ref.channel: 'Cz'});
+    expect(state.prefs.ports[ref.stream]!.names, {ref.channel: 'Cz'});
     await _settle(tester, () => state.currentTab!.controller.settled);
     await closeFiles(tester, state);
   });
