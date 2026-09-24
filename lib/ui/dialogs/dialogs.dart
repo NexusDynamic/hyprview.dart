@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../display/manchester.dart';
 import '../../model/groups.dart';
@@ -774,11 +775,16 @@ void showHelp(BuildContext context) => showDialog<void>(
   ),
 );
 
-void showAbout(BuildContext context) => showAboutDialog(
-  context: context,
-  applicationName: 'hyprview',
-  applicationVersion: '0.1.0',
-  applicationLegalese:
-      'Hyperscanner recording and live stream viewer.\n'
-      'Center for Ear-EEG, Aarhus University.',
-);
+Future<void> showAbout(BuildContext context) async {
+  // The build's --build-name, which CI takes from the tag (pubspec otherwise).
+  final info = await PackageInfo.fromPlatform();
+  if (!context.mounted) return;
+  showAboutDialog(
+    context: context,
+    applicationName: 'hyprview',
+    applicationVersion: info.version,
+    applicationLegalese:
+        'Hyperscanner recording and live stream viewer.\n'
+        'Center for Ear-EEG, Aarhus University.',
+  );
+}

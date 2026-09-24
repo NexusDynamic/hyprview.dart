@@ -25,6 +25,7 @@ dependencies:
   # liblsl sources). See "LSL" in README.md.
   liblsl:
     path: ../liblsl.dart/packages/liblsl
+  package_info_plus: ^10.2.1
   path_provider: ^2.1.6
   permission_handler: ^13.0.1
   usb_serial: ^0.5.2
