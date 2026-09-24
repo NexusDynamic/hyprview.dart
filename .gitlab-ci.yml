@@ -31,6 +31,7 @@ variables:
   # apt-get the Linux build dependencies. flutter warns about root but works.
   image:
     name: $FLUTTER_IMAGE
+    pull_policy: if-not-present
     docker:
       user: root
   cache:
