@@ -4,11 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/model/stream_info.dart';
-import 'package:hyprview/model/view_settings.dart';
-import 'package:hyprview/sources/stream_source.dart';
-import 'package:hyprview/ui/plot/trace_painter.dart';
-import 'package:hyprview/ui/stream_controller.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
 /// A source with synthetic data, answering instantly.

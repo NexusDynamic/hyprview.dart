@@ -1,17 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 
-import '../lsl/lsl.dart';
-import '../platform/files.dart';
-import '../platform/serial.dart';
-import '../sources/file_session.dart';
-import '../sources/live_session.dart';
-import '../sources/lsl_outlets.dart';
-import '../viewer/source.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+
+import 'serial.dart';
+import 'file_session.dart';
+import 'live_session.dart';
+import 'lsl_outlets.dart';
 
 bool get _isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -52,6 +53,38 @@ class HyperscannerProvider extends SourceProvider {
   }
 
   bool get deviceSupported => serial.isSupported && !_isIos;
+
+  /// The port setup of hyprview before 0.6, by port number.
+  static const legacyPortsKey = 'files.ports';
+
+  @override
+  List<String> get prefsKeys => const [legacyPortsKey];
+
+  @override
+  Future<void> prepare(Preferences prefs) async {
+    // Index recordings off the UI thread (tool/build_worker.sh).
+    if (kIsWeb) HsdFile.webWorkerUrl = 'hsd_worker.js';
+    migratePortSetup(prefs);
+  }
+
+  /// Read the port setup of earlier versions as the source setup of the
+  /// ports (`hs:<port>`), once.
+  static void migratePortSetup(Preferences prefs) {
+    final raw = prefs.extra[legacyPortsKey] ?? '';
+    if (raw.isEmpty) return;
+    try {
+      final old = jsonDecode(raw) as Map;
+      prefs.sources = {
+        for (final e in old.entries)
+          'hs:${e.key}': SourceAssignment.fromJson(e.value! as Map),
+        ...prefs.sources,
+      };
+    } catch (_) {
+      // Unreadable: drop it.
+    }
+    prefs.extra[legacyPortsKey] = '';
+    prefs.save();
+  }
 
   bool get _streaming => live != null && !live!.stopped;
 

@@ -10,8 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyprview/main.dart';
-import 'package:hyprview/settings/prefs.dart';
-import 'package:hyprview/ui/plot/stream_plot.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 import 'package:integration_test/integration_test.dart';
 
 void main() {
@@ -55,7 +54,14 @@ void main() {
 
     final prefs = Preferences();
     await prefs.load();
-    await tester.pumpWidget(HyprviewApp(prefs: prefs, files: [path]));
+    await tester.pumpWidget(
+      SignalViewerApp(
+        prefs: prefs,
+        config: hyprviewConfig,
+        providers: hyprviewProviders(),
+        files: [path],
+      ),
+    );
     // Wait for indexing and the first data.
     await wait(const Duration(seconds: 20));
     // The tab with the most channels.

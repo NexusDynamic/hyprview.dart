@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/model/groups.dart';
-import 'package:hyprview/model/stream_info.dart';
-import 'package:hyprview/model/view_settings.dart';
-import 'package:hyprview/settings/prefs.dart';
+import 'package:hyprview/hyperscanner/hyperscanner_provider.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -59,8 +57,9 @@ void main() {
       'files.ports':
           '{"3": {"group": "EEG", "kind": "eeg", "names": {"1": "Cz"}}}',
     });
-    final p = Preferences();
+    final p = Preferences(extraKeys: HyperscannerProvider().prefsKeys);
     await p.load();
+    HyperscannerProvider.migratePortSetup(p);
     expect(p.sources, {
       'hs:3': const SourceAssignment('EEG', Kind.eeg, names: {1: 'Cz'}),
     });
