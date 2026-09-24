@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -204,6 +205,10 @@ void main() {
     expect(session.lostSampleCount, 10);
     // What arrived: 190 samples over 1.99 s (10 lost).
     expect(session.measuredRate, closeTo((kept.length - 1) / 1.99, 0.01));
+    // Timing diagnostics: the gap is the largest interval.
+    expect(session.largestInterval, closeTo(0.11, 1e-6));
+    expect(session.backwards, 0);
+    expect(session.intervalStd, greaterThan(0));
     // Metadata for the stream info dialog.
     expect(session.inlet.stream.xml, contains('<name>hyprview_session_$id'));
     expect(session.inlet.fullXml, contains('<desc'));
@@ -518,6 +523,49 @@ void main() {
     await eeg.close();
     await markers.close();
     await session.close();
+    discovery.close();
+  });
+
+  test('test outlets: a generated signal and sent markers', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final g = await LslSignalGenerator.start(
+      name: 'gen_$id',
+      channels: 3,
+      rate: 200,
+      frequency: 5,
+      noise: 0,
+    );
+    final m = await LslMarkerSender.start(name: 'markers_$id');
+    final discovery = lsl.discover();
+    const options = LslInletOptions(dejitter: false);
+    final signal = await LslSession.open(
+      await _find(discovery, 'gen_$id'),
+      options,
+    );
+    final marks = await LslSession.open(
+      await _find(discovery, 'markers_$id'),
+      options,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await m.send('hello');
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(signal.info.channelCount, 3);
+    expect(signal.received, greaterThan(150));
+    expect(signal.measuredRate, closeTo(200, 1));
+    final w = (await LiveStreamSource(
+      signal,
+      signal.info,
+    ).read(signal.now - 1, signal.now, DerivedSpec.none))!;
+    final ch0 = w.channels[0].where((v) => !v.isNaN);
+    expect(ch0.reduce(math.max), closeTo(50, 1));
+    expect(
+      LiveStreamSource(marks, marks.info).events().text![0],
+      ['hello'],
+    );
+    await signal.close();
+    await marks.close();
+    await g.close();
+    await m.close();
     discovery.close();
   });
 }
