@@ -845,7 +845,7 @@ packages:
     source: hosted
     version: "2.0.0"
   xdf:
-    dependency: "direct overridden"
+    dependency: "direct dev"
     description:
       path: "../liblsl.dart/packages/xdf"
       relative: true

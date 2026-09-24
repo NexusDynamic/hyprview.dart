@@ -11,6 +11,7 @@ StreamInfo portStream(HsConfig config, int portIdx, {int? channelCount}) {
     key: 'hs:$portIdx',
     name: 'Port $portIdx',
     tag: 'P$portIdx',
+    type: port.dataType,
     kind: kindFromType(port.dataType),
     rate: port.samplingRate.toDouble(),
     labels: [

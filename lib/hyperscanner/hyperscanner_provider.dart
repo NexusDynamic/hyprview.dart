@@ -387,14 +387,17 @@ class HyperscannerProvider extends SourceProvider {
         checked: outlets != null,
         order: 10,
       ),
-      ViewerAction(
-        'LSL',
-        replay != null ? _replayLabel() : 'Replay recording from here',
-        narrowLabel: _replayLabel(),
-        onPressed: _replayable != null || replay != null ? _toggleReplay : null,
-        icon: replay != null ? Icons.stop : Icons.play_arrow,
-        order: 20,
-      ),
+      if (_replayable != null || replay != null)
+        ViewerAction(
+          'LSL',
+          replay != null ? _replayLabel() : 'Replay recording from here',
+          narrowLabel: _replayLabel(),
+          onPressed: _replayable != null || replay != null
+              ? _toggleReplay
+              : null,
+          icon: replay != null ? Icons.stop : Icons.play_arrow,
+          order: 20,
+        ),
     ],
   ];
 
