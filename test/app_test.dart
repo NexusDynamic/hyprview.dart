@@ -11,11 +11,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyprview/lsl/lsl.dart';
+import 'package:hyprview/lsl/lsl_provider.dart';
+import 'package:hyprview/main.dart';
 import 'package:hyprview/model/groups.dart';
 import 'package:hyprview/model/stream_info.dart';
 import 'package:hyprview/model/view_settings.dart';
 import 'package:hyprview/platform/files.dart';
 import 'package:hyprview/settings/prefs.dart';
+import 'package:hyprview/sources/file_session.dart';
 import 'package:hyprview/ui/app_state.dart';
 import 'package:hyprview/ui/dialogs/dialogs.dart';
 import 'package:hyprview/ui/plot/stream_plot.dart';
@@ -91,7 +94,11 @@ Future<AppState> _app(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final prefs = Preferences();
-  final state = AppState(prefs);
+  final state = AppState(
+    prefs,
+    providers: hyprviewProviders(),
+    config: hyprviewConfig,
+  );
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('app'),
@@ -156,7 +163,7 @@ void main() {
     await _settle(tester, () => true);
     await _screenshot(tester, 'small_events');
     await tester.runAsync(() async {
-      for (final f in [...state.files]) {
+      for (final f in [...state.sessions.whereType<FileSession>()]) {
         await f.close();
       }
     });
@@ -164,7 +171,7 @@ void main() {
 
   Future<void> closeFiles(WidgetTester tester, AppState state) =>
       tester.runAsync(() async {
-        for (final f in [...state.files]) {
+        for (final f in [...state.sessions.whereType<FileSession>()]) {
           await f.close();
         }
       });
@@ -256,11 +263,13 @@ void main() {
     expect(c.info.labels[i], 'Cz');
     expect(c.info.renamed(i), isTrue);
     expect(c.settings.bad, {i}); // matched by channel, not by name
-    expect(state.prefs.ports[ref.stream]!.names, {ref.channel: 'Cz'});
+    expect(state.prefs.sources['hs:${ref.stream}']!.names, {ref.channel: 'Cz'});
 
     // Port setup for other ports keeps this one's names.
-    state.setPortAssignments({99: const PortAssignment('X', Kind.other)});
-    expect(state.prefs.ports[ref.stream]!.names, {ref.channel: 'Cz'});
+    state.setSourceAssignments({
+      'hs:99': const SourceAssignment('X', Kind.other),
+    });
+    expect(state.prefs.sources['hs:${ref.stream}']!.names, {ref.channel: 'Cz'});
     await _settle(tester, () => state.currentTab!.controller.settled);
     await closeFiles(tester, state);
   });
@@ -304,8 +313,8 @@ void main() {
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
 
-    showPortSetup(tester.element(find.byType(MainWindow)), [
-      for (final f in state.files) ...f.ports,
+    showSourceSetup(tester.element(find.byType(MainWindow)), [
+      for (final f in state.sessions.whereType<FileSession>()) ...f.streams,
     ], const {});
     await tester.pumpAndSettle();
     await _screenshot(tester, 'narrow_ports');
@@ -319,7 +328,9 @@ void main() {
     final state = await _app(tester, [big!]);
     await _settle(
       tester,
-      () => state.files.isNotEmpty && state.files.first.index.complete,
+      () =>
+          state.sessions.whereType<FileSession>().isNotEmpty &&
+          state.sessions.whereType<FileSession>().first.index.complete,
       timeout: const Duration(minutes: 2),
     );
     final c = state.currentTab!.controller;
@@ -354,7 +365,7 @@ void main() {
     );
     await _screenshot(tester, 'big_power');
     await tester.runAsync(() async {
-      for (final f in [...state.files]) {
+      for (final f in [...state.sessions.whereType<FileSession>()]) {
         await f.close();
       }
     });
@@ -389,16 +400,16 @@ void main() {
     await _settle(tester, () => true);
 
     await tester.runAsync(() async {
-      for (final f in [...state.files]) {
+      for (final f in [...state.sessions.whereType<FileSession>()]) {
         await f.close();
       }
-      state.stopDiscovery();
+      state.provider<LslProvider>().stopDiscovery();
     });
   }, tags: ['lsl']);
 
   testWidgets('LSL settings fit a phone', (tester) async {
     final state = await _app(tester, const [], size: const Size(390, 844));
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
     await _settle(tester, () => true);
     expect(find.text('LSL settings…'), findsOneWidget);
     await tester.ensureVisible(find.text('LSL settings…'));
@@ -407,7 +418,7 @@ void main() {
     await _settle(tester, () => true);
     expect(find.text('LSL settings'), findsOneWidget);
     await _screenshot(tester, 'lsl_settings_phone');
-    expect(state.lslSupported, isTrue);
+    expect(state.provider<LslProvider>().supported, isTrue);
   }, tags: ['lsl']);
 
   testWidgets('LSL streams open as live tabs, markers with their text', (
@@ -454,7 +465,7 @@ void main() {
       }
       found.sort((a, b) => a.name.compareTo(b.name));
       for (final s in found) {
-        await state.connectLsl(s);
+        await state.provider<LslProvider>().connect(s);
       }
       await Future<void>.delayed(const Duration(milliseconds: 500));
       // 4 s of 10 Hz, stamped as if it just happened, and three markers.

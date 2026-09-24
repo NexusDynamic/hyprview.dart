@@ -5,7 +5,7 @@ import '../../display/colors.dart';
 import '../../display/power.dart';
 import '../../model/stream_info.dart';
 import '../../model/view_settings.dart';
-import '../../sources/live_session.dart';
+import '../../sources/live_buffers.dart';
 import '../stream_controller.dart';
 import '../widgets/widgets.dart';
 
@@ -13,7 +13,11 @@ import '../widgets/widgets.dart';
 /// in three tabs: display, channels and signal processing.
 class ControlsPanel extends StatelessWidget {
   final StreamController controller;
-  final VoidCallback? onPortSetup;
+
+  /// Opens the source setup (kinds, tab and channel names), labelled
+  /// [sourceSetupLabel].
+  final VoidCallback? onSourceSetup;
+  final String sourceSetupLabel;
   final VoidCallback? onDecoderSettings;
 
   /// Make the current settings the defaults for new tabs of this kind.
@@ -24,7 +28,8 @@ class ControlsPanel extends StatelessWidget {
     super.key,
     required this.controller,
     required this.dark,
-    this.onPortSetup,
+    this.onSourceSetup,
+    this.sourceSetupLabel = 'Source setup…',
     this.onDecoderSettings,
     this.onSaveDefaults,
   });
@@ -71,16 +76,13 @@ class ControlsPanel extends StatelessWidget {
                 style: TextStyle(color: theme.colorScheme.error, fontSize: 12),
               ),
             ),
-          if (onPortSetup != null)
+          if (onSourceSetup != null)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: onPortSetup,
+                onPressed: onSourceSetup,
                 icon: const Icon(Icons.settings_input_component, size: 16),
-                label: Text(
-                  'Ports ${_ports(c.info)} · Port setup…',
-                  overflow: TextOverflow.ellipsis,
-                ),
+                label: Text(sourceSetupLabel, overflow: TextOverflow.ellipsis),
               ),
             ),
           TabBar(tabs: [for (final (t, _) in tabs) Tab(text: t)]),
@@ -88,11 +90,6 @@ class ControlsPanel extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _ports(StreamInfo info) {
-    final ports = info.ports..sort();
-    return ports.join(', ');
   }
 
   String _summary(StreamController c) {

@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../lsl/lsl.dart';
+import '../../lsl/lsl_provider.dart';
 import '../../model/stream_info.dart';
-import '../app_state.dart';
 import 'dialogs.dart';
 
 /// Streams on the network, to open in tabs. Looks for streams while open.
-Future<void> showLslStreams(BuildContext context, AppState app) async {
+Future<void> showLslStreams(BuildContext context, LslProvider app) async {
   app.startDiscovery();
   try {
     await showDialog<void>(
@@ -30,7 +30,7 @@ IconData _icon(LslStreamDescription s) {
 }
 
 class _LslStreamsDialog extends StatelessWidget {
-  final AppState app;
+  final LslProvider app;
   const _LslStreamsDialog(this.app);
 
   @override
@@ -39,7 +39,7 @@ class _LslStreamsDialog extends StatelessWidget {
     return ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        final streams = app.lslStreams;
+        final streams = app.streams;
         final body = streams.isEmpty
             ? Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
@@ -72,16 +72,16 @@ class _LslStreamsDialog extends StatelessWidget {
                       leading: Icon(_icon(s)),
                       title: Text(s.name),
                       subtitle: Text(s.summary),
-                      trailing: app.lslOpen(s.key)
+                      trailing: app.isOpen(s.key)
                           ? const Chip(label: Text('Open'))
-                          : app.lslConnecting.contains(s.key)
+                          : app.connecting.contains(s.key)
                           ? const SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : FilledButton.tonal(
-                              onPressed: () => app.connectLsl(s),
+                              onPressed: () => app.connect(s),
                               child: const Text('View'),
                             ),
                     ),
@@ -112,11 +112,11 @@ class _LslStreamsDialog extends StatelessWidget {
 }
 
 /// Advanced LSL settings, with defaults that suit most uses.
-Future<void> showLslSettings(BuildContext context, AppState app) =>
+Future<void> showLslSettings(BuildContext context, LslProvider app) =>
     showDialog<void>(context: context, builder: (_) => _LslSettingsDialog(app));
 
 class _LslSettingsDialog extends StatefulWidget {
-  final AppState app;
+  final LslProvider app;
   const _LslSettingsDialog(this.app);
 
   @override
@@ -124,7 +124,7 @@ class _LslSettingsDialog extends StatefulWidget {
 }
 
 class _LslSettingsDialogState extends State<_LslSettingsDialog> {
-  late LslOptions _o = widget.app.prefs.lsl;
+  late LslOptions _o = widget.app.app.prefs.lsl;
 
   /// Text fields are rebuilt with new values after "Restore defaults".
   int _generation = 0;
@@ -136,10 +136,10 @@ class _LslSettingsDialogState extends State<_LslSettingsDialog> {
 
   Future<void> _ok() async {
     final navigator = Navigator.of(context);
-    final restart = _o.network != widget.app.prefs.lsl.network;
-    await widget.app.setLslOptions(_o);
+    final restart = _o.network != widget.app.app.prefs.lsl.network;
+    await widget.app.setOptions(_o);
     if (restart) {
-      widget.app.setStatus('LSL network settings apply after a restart');
+      widget.app.app.setStatus('LSL network settings apply after a restart');
     }
     navigator.pop();
   }

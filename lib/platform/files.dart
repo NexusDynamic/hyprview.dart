@@ -6,7 +6,7 @@ import 'files_stub.dart'
     if (dart.library.js_interop) 'files_web.dart'
     as platform;
 
-/// A recording chosen by the user, ready to open with [HsdFile].
+/// A file chosen by the user: its name, and how to read its bytes.
 class PickedFile {
   final String name;
   final HsByteSourceSpec spec;
@@ -17,9 +17,11 @@ class PickedFile {
   const PickedFile(this.name, this.spec, {this.path});
 }
 
-/// Ask the user for .hsd files.
-Future<List<PickedFile>> pickHsdFiles({String? initialDirectory}) =>
-    platform.pickHsdFiles(initialDirectory: initialDirectory);
+/// Ask the user for files with [extensions] (lower case, without dots).
+Future<List<PickedFile>> pickFiles(
+  List<String> extensions, {
+  String? initialDirectory,
+}) => platform.pickFiles(extensions, initialDirectory: initialDirectory);
 
 /// A recording on disk by path, if it (still) exists. Native only.
 PickedFile? fileAtPath(String path) => platform.fileAtPath(path);

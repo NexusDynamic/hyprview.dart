@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
-import '../model/groups.dart';
 import '../model/stream_info.dart';
+import '../model/view_settings.dart';
+import '../viewer/source.dart';
 import 'stream_source.dart';
 
 /// An open .hsd recording.
-class FileSession extends ChangeNotifier {
+class FileSession extends SourceSession {
   final String name;
 
   /// Path on disk (desktop and mobile), for recent files.
@@ -51,20 +52,54 @@ class FileSession extends ChangeNotifier {
 
   double? get derivedProgress => _derivedProgress;
 
+  @override
   bool get closed => _closed;
 
   /// One stream per port with samples. The index knows the ports once the
   /// first chunk is read.
-  List<StreamInfo> get ports => [
+  @override
+  List<StreamInfo> get streams => [
     for (final p in _index.ports.values)
       StreamInfo.port(_index.config, p.portIdx, channelCount: p.channelCount),
   ];
 
-  List<StreamGroup> groups(Map<int, PortAssignment> assignments) =>
-      buildGroups(ports, assignments);
+  @override
+  String get label => name;
 
-  /// A one-line description for the status bar.
-  String describe() {
+  @override
+  String get tooltip => path ?? name;
+
+  @override
+  bool get groupable => true;
+
+  @override
+  String get rememberKey => 'file:$name';
+
+  @override
+  double? get progress => _index.complete ? null : _index.progress;
+
+  @override
+  StreamSource sourceFor(StreamInfo info) => FileStreamSource(this, info);
+
+  @override
+  String get memberNoun => 'ports';
+
+  /// The indexing progress while it runs, see [describe].
+  String? get indexingStatus {
+    final i = _index;
+    if (i.complete) return null;
+    final left = i.remaining;
+    return '$name: indexing ${(i.progress * 100).toStringAsFixed(0)}%'
+        '${left == null ? '' : ' · about ${formatRemaining(left)} left'}';
+  }
+
+  /// A one-line description for the status bar, or the indexing progress
+  /// while it runs.
+  @override
+  String describe() => indexingStatus ?? summary();
+
+  /// What the recording is: device, firmware, duration and so on.
+  String summary() {
     final c = _index.config.device;
     final parts = [
       name,
@@ -80,6 +115,7 @@ class FileSession extends ChangeNotifier {
     return parts.join(' · ');
   }
 
+  @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -113,7 +149,7 @@ class FileStreamSource implements StreamSource {
   double get start {
     if (info.irregular) return 0;
     var t = double.infinity;
-    for (final p in info.ports) {
+    for (final p in info.streamIndices) {
       final port = session.index.ports[p];
       if (port != null && port.t0 < t) t = port.t0;
     }
@@ -158,7 +194,7 @@ class FileStreamSource implements StreamSource {
 
   @override
   EventSamples events() {
-    final s = session.index.irregular[info.ports.first];
+    final s = session.index.irregular[info.streamIndices.first];
     if (s == null) return EventSamples.empty;
     return EventSamples(s.times, s.channels);
   }

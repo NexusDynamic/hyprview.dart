@@ -12,7 +12,7 @@ import '../display/power.dart';
 import '../display/scale.dart';
 import '../model/stream_info.dart';
 import '../model/view_settings.dart';
-import '../sources/live_session.dart';
+import '../sources/live_buffers.dart';
 import '../sources/stream_source.dart';
 
 /// Shortest time window, in seconds.

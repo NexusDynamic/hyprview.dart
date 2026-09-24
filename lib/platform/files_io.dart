@@ -20,13 +20,16 @@ PickedFile? fileAtPath(String path) {
   return PickedFile(_basename(path), HsByteSourceSpec.path(path), path: path);
 }
 
-Future<List<PickedFile>> pickHsdFiles({String? initialDirectory}) async {
+Future<List<PickedFile>> pickFiles(
+  List<String> extensions, {
+  String? initialDirectory,
+}) async {
   final files = await FilePicker.pickFiles(
     dialogTitle: 'Open recording',
     initialDirectory: initialDirectory,
-    // Mobile pickers do not know the .hsd type.
+    // Mobile pickers do not know recording types such as .hsd.
     type: _desktop ? FileType.custom : FileType.any,
-    allowedExtensions: _desktop ? const ['hsd'] : null,
+    allowedExtensions: _desktop ? extensions : null,
   );
   final out = <PickedFile>[];
   for (final f in files) {
@@ -74,6 +77,7 @@ Future<(Sink<List<int>>, String)?> recordingSink(
   String suggestedName, {
   String? directory,
 }) async {
+  final ext = suggestedName.split('.').last.toLowerCase();
   String path;
   if (_desktop) {
     final uri = await FilePicker.saveFile(
@@ -82,11 +86,11 @@ Future<(Sink<List<int>>, String)?> recordingSink(
       initialDirectory: directory,
       bytes: Uint8List(0),
       type: FileType.custom,
-      allowedExtensions: const ['hsd'],
+      allowedExtensions: [ext],
     );
     if (uri == null) return null;
     path = uri.toFilePath();
-    if (!path.toLowerCase().endsWith('.hsd')) path = '$path.hsd';
+    if (!path.toLowerCase().endsWith('.$ext')) path = '$path.$ext';
   } else {
     // Mobile: the app's documents folder.
     final dir = await getApplicationDocumentsDirectory();

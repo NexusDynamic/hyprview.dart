@@ -2,11 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
+import 'hyperscanner/hyperscanner_provider.dart';
 import 'lsl/lsl.dart';
+import 'lsl/lsl_provider.dart';
 import 'settings/prefs.dart';
 import 'ui/app_state.dart';
 import 'ui/main_window.dart';
 import 'ui/widgets/widgets.dart';
+import 'viewer/source.dart';
 
 /// Opens the .hsd files given on the command line (desktop).
 Future<void> main(List<String> args) async {
@@ -24,6 +27,23 @@ Future<void> main(List<String> args) async {
   runApp(HyprviewApp(prefs: prefs, files: args));
 }
 
+/// How hyprview presents itself.
+const hyprviewConfig = ViewerConfig(
+  title: 'hyprview',
+  heading: 'Hyperscanner viewer',
+  legalese:
+      'Hyperscanner recording and live stream viewer.\n'
+      'Center for Ear-EEG, Aarhus University.',
+  setupName: 'Port setup',
+  setupMenu: 'Device',
+);
+
+/// What hyprview opens: the Hyperscanner (device and recordings) and LSL.
+List<SourceProvider> hyprviewProviders() => [
+  HyperscannerProvider(),
+  LslProvider(),
+];
+
 /// Compact controls with a mouse; full-size touch targets on phones and
 /// tablets.
 VisualDensity get _density =>
@@ -40,7 +60,11 @@ class HyprviewApp extends StatefulWidget {
 }
 
 class _HyprviewAppState extends State<HyprviewApp> {
-  late final AppState _state = AppState(widget.prefs);
+  late final AppState _state = AppState(
+    widget.prefs,
+    providers: hyprviewProviders(),
+    config: hyprviewConfig,
+  );
 
   @override
   void dispose() {
@@ -53,7 +77,7 @@ class _HyprviewAppState extends State<HyprviewApp> {
     return ListenableBuilder(
       listenable: widget.prefs,
       builder: (context, _) => MaterialApp(
-        title: 'hyprview',
+        title: hyprviewConfig.title,
         debugShowCheckedModeBanner: false,
         themeMode: widget.prefs.themeMode,
         theme: ThemeData(

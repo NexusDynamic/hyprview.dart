@@ -213,6 +213,7 @@ void main() {
     StreamInfo port(int p, String kind, double rate, int n) => StreamInfo(
       key: 'hs:$p',
       name: 'Port $p',
+      tag: 'P$p',
       kind: kindFromType(kind),
       rate: rate,
       labels: [for (var i = 0; i < n; i++) 'ch${i + 1}'],
@@ -227,7 +228,7 @@ void main() {
         port(5, 'eeg', 2000, 8),
         port(6, 'imu', 500, 6),
         port(7, 'event', 0, 5),
-      ], const {});
+      ], const {}, noun: 'ports');
       expect(
         [for (final g in groups) g.info.name],
         ['EEG · ports 0–1', 'Port 5 (EEG)', 'Port 6 (IMU)', 'Port 7 (EVENT)'],
@@ -239,7 +240,7 @@ void main() {
     test('assignments override type and group', () {
       final groups = buildGroups(
         [port(0, 'eeg', 500, 8), port(1, 'eeg', 500, 8)],
-        const {1: PortAssignment('Neck', Kind.emg)},
+        const {'hs:1': SourceAssignment('Neck', Kind.emg)},
       );
       expect(
         [for (final g in groups) g.info.name],
@@ -256,9 +257,13 @@ void main() {
           port(5, 'emg', 2000, 4),
         ],
         const {
-          0: PortAssignment('EEG', Kind.eeg, names: {0: 'Fp1', 1: 'Fp2'}),
-          1: PortAssignment('EEG', Kind.eeg, names: {7: 'Cz'}),
-          5: PortAssignment('EMG', Kind.emg, names: {0: 'LHin'}),
+          'hs:0': SourceAssignment(
+            'EEG',
+            Kind.eeg,
+            names: {0: 'Fp1', 1: 'Fp2'},
+          ),
+          'hs:1': SourceAssignment('EEG', Kind.eeg, names: {7: 'Cz'}),
+          'hs:5': SourceAssignment('EMG', Kind.emg, names: {0: 'LHin'}),
         },
       );
       final eeg = groups.first.info;

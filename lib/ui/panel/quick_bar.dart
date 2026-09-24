@@ -4,7 +4,7 @@ import 'package:libhyperscanner/libhyperscanner.dart';
 import '../../display/colors.dart';
 import '../../model/stream_info.dart';
 import '../../model/view_settings.dart';
-import '../../sources/live_session.dart';
+import '../../sources/live_buffers.dart';
 import '../stream_controller.dart';
 import '../widgets/widgets.dart';
 

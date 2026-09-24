@@ -32,20 +32,37 @@ void main() {
     expect(b.lineWidth, 2);
   });
 
-  test('port setup and channel names survive a restart', () async {
+  test('source setup and channel names survive a restart', () async {
     SharedPreferences.setMockInitialValues({});
     final a = Preferences();
     await a.load();
-    a.ports = {
-      0: const PortAssignment('EEG', Kind.eeg, names: {0: 'Fp1', 7: 'Cz'}),
-      5: const PortAssignment('EMG', Kind.emg),
+    a.sources = {
+      'hs:0': const SourceAssignment(
+        'EEG',
+        Kind.eeg,
+        names: {0: 'Fp1', 7: 'Cz'},
+      ),
+      'hs:5': const SourceAssignment('EMG', Kind.emg),
+      'lsl:abc': const SourceAssignment('MOCAP', Kind.imu),
     };
     await a.save();
 
     final b = Preferences();
     await b.load();
-    expect(b.ports, a.ports);
-    expect(b.ports[0]!.names, {0: 'Fp1', 7: 'Cz'});
-    expect(b.ports[5]!.kind, Kind.emg);
+    expect(b.sources, a.sources);
+    expect(b.sources['hs:0']!.names, {0: 'Fp1', 7: 'Cz'});
+    expect(b.sources['hs:5']!.kind, Kind.emg);
+  });
+
+  test('the port setup of earlier versions is read as source setup', () async {
+    SharedPreferences.setMockInitialValues({
+      'files.ports':
+          '{"3": {"group": "EEG", "kind": "eeg", "names": {"1": "Cz"}}}',
+    });
+    final p = Preferences();
+    await p.load();
+    expect(p.sources, {
+      'hs:3': const SourceAssignment('EEG', Kind.eeg, names: {1: 'Cz'}),
+    });
   });
 }

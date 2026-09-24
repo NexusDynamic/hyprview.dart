@@ -18,10 +18,13 @@ PickedFile _picked(web.File f) =>
 
 /// A file input, so the picked `File` is read in slices rather than loaded
 /// into memory (as file_picker does on the web).
-Future<List<PickedFile>> pickHsdFiles({String? initialDirectory}) {
+Future<List<PickedFile>> pickFiles(
+  List<String> extensions, {
+  String? initialDirectory,
+}) {
   final input = web.HTMLInputElement()
     ..type = 'file'
-    ..accept = '.hsd'
+    ..accept = [for (final e in extensions) '.$e'].join(',')
     ..multiple = true;
   final done = Completer<List<PickedFile>>();
   input.onchange = (web.Event _) {
