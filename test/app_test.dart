@@ -2,12 +2,15 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hyprview/lsl/lsl.dart';
 import 'package:hyprview/model/groups.dart';
 import 'package:hyprview/model/stream_info.dart';
 import 'package:hyprview/model/view_settings.dart';
@@ -356,4 +359,144 @@ void main() {
       }
     });
   }, skip: big == null);
+
+  testWidgets('LSL: streams and settings dialogs, replay control', (
+    tester,
+  ) async {
+    final state = await _app(tester, ['test/fixtures/small.hsd']);
+    await _settle(tester, () => state.tabs.isNotEmpty);
+    expect(find.text('LSL'), findsWidgets); // toolbar button and menu
+    expect(find.text('Replay over LSL'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'LSL'));
+    await _settle(tester, () => true);
+    expect(find.text('LSL streams'), findsOneWidget);
+    await _screenshot(tester, 'lsl_streams');
+    await tester.tap(find.text('Settings…'));
+    await _settle(tester, () => true);
+    expect(find.text('LSL settings'), findsOneWidget);
+    expect(find.text('Collect every'), findsOneWidget);
+    await _screenshot(tester, 'lsl_settings');
+    // Change an option and save it.
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Collect every'),
+      '50',
+    );
+    await tester.tap(find.text('OK'));
+    await _settle(tester, () => true);
+    expect(state.prefs.lsl.inlet.pullIntervalMs, 50);
+    await tester.tap(find.text('Close'));
+    await _settle(tester, () => true);
+
+    await tester.runAsync(() async {
+      for (final f in [...state.files]) {
+        await f.close();
+      }
+      state.stopDiscovery();
+    });
+  }, tags: ['lsl']);
+
+  testWidgets('LSL settings fit a phone', (tester) async {
+    final state = await _app(tester, const [], size: const Size(390, 844));
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await _settle(tester, () => true);
+    expect(find.text('LSL settings…'), findsOneWidget);
+    await tester.ensureVisible(find.text('LSL settings…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('LSL settings…'));
+    await _settle(tester, () => true);
+    expect(find.text('LSL settings'), findsOneWidget);
+    await _screenshot(tester, 'lsl_settings_phone');
+    expect(state.lslSupported, isTrue);
+  }, tags: ['lsl']);
+
+  testWidgets('LSL streams open as live tabs, markers with their text', (
+    tester,
+  ) async {
+    final state = await _app(tester, const []);
+    final id = DateTime.now().microsecondsSinceEpoch;
+    late LslOutlet eeg, markers;
+    late LslDiscovery d;
+    late List<LslStreamDescription> found;
+    await tester.runAsync(() async {
+      eeg = await lsl.createOutlet(
+        LslOutletSpec(
+          name: 'ui_eeg_$id',
+          type: 'EEG',
+          channelCount: 4,
+          rate: 250,
+          sourceId: 'ui_eeg_$id',
+          channels: [
+            for (final l in ['Fz', 'Cz', 'Pz', 'Oz']) LslChannel(l, unit: 'uV'),
+          ],
+        ),
+        const LslOutletOptions(),
+      );
+      markers = await lsl.createOutlet(
+        LslOutletSpec(
+          name: 'ui_markers_$id',
+          type: 'Markers',
+          channelCount: 1,
+          rate: 0,
+          format: LslFormat.string,
+          sourceId: 'ui_markers_$id',
+        ),
+        const LslOutletOptions(),
+      );
+      d = lsl.discover();
+      for (var i = 0; i < 100; i++) {
+        found = [
+          for (final s in await d.streams())
+            if (s.name.endsWith('_$id')) s,
+        ];
+        if (found.length == 2) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      found.sort((a, b) => a.name.compareTo(b.name));
+      for (final s in found) {
+        await state.connectLsl(s);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // 4 s of 10 Hz, stamped as if it just happened, and three markers.
+      final t = lsl.clock() - 4;
+      const n = 1000;
+      await eeg.push(
+        Float32List.fromList([
+          for (var i = 0; i < n; i++)
+            for (var c = 0; c < 4; c++)
+              50 * math.sin(2 * math.pi * 10 * i / 250 + c),
+        ]),
+        Float64List.fromList([for (var i = 0; i < n; i++) t + i / 250]),
+      );
+      for (final (dt, m) in [
+        (0.5, 'start'),
+        (2.0, 'stimulus A'),
+        (3.2, 'resp'),
+      ]) {
+        await markers.pushStrings([m], t + dt);
+      }
+    });
+    await _settle(tester, () => state.tabs.length == 2);
+    expect(state.tabs.map((t) => t.title), [
+      'LSL · ui_eeg_$id',
+      'LSL · ui_markers_$id',
+    ]);
+    state.current = 0;
+    await _settle(tester, () => state.currentTab!.controller.data != null);
+    await _screenshot(tester, 'lsl_eeg_tab');
+    state.current = 1;
+    await _settle(tester, () => true);
+    await _screenshot(tester, 'lsl_markers_tab');
+    final e = state.currentTab!.controller.events();
+    expect(e.text![0], ['start', 'stimulus A', 'resp']);
+
+    await tester.runAsync(() async {
+      while (state.tabs.isNotEmpty) {
+        await state.closeTab(0);
+      }
+      await eeg.close();
+      await markers.close();
+      d.close();
+    });
+  }, tags: ['lsl']);
 }

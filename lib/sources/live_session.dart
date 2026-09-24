@@ -7,107 +7,45 @@ import 'package:libhyperscanner/libhyperscanner.dart';
 import '../model/groups.dart';
 import '../model/stream_info.dart';
 import 'columns.dart';
+import 'live_buffers.dart';
 import 'stream_source.dart';
 
-/// Seconds of live data kept per port.
-const liveBufferS = 60.0;
+export 'live_buffers.dart' show liveBufferS;
 
-/// Samples of one regular port on its unwrapped counter, in a ring buffer.
-/// Lost samples are filled by linear interpolation, as in recordings.
-class _RegularBuffer {
-  final int channelCount;
-  final double rate;
-  final int capacity;
-  final List<Float32List> _data;
-
-  /// Ordinal of the next sample.
-  int written = 0;
-
-  /// Time of ordinal 0.
-  double t0 = 0;
-  int _lastIdx = -1;
-  late final Float64List _last = Float64List(channelCount);
-  int lost = 0;
-
-  _RegularBuffer(this.channelCount, this.rate)
-    : capacity = (rate * liveBufferS).ceil() + 1,
-      _data = List.generate(
-        channelCount,
-        (_) => Float32List((rate * liveBufferS).ceil() + 1),
-      );
-
-  int get first => math.max(0, written - capacity);
-
-  void add(SampleBlock b, double refRate) {
-    for (var i = 0; i < b.length; i++) {
-      final idx = b.sampleIdx[i];
-      var step = 1;
-      if (_lastIdx < 0) {
-        t0 = refRate > 0 ? b.sampleRefIdx[i] / refRate : 0;
-      } else {
-        step = (idx - _lastIdx) % 256;
-        if (step == 0) step = 256;
-      }
-      _lastIdx = idx;
-      for (var k = 1; k < step; k++) {
-        final f = k / step;
-        _put([
-          for (var c = 0; c < channelCount; c++)
-            _last[c] + (b.value(i, c) - _last[c]) * f,
-        ]);
-        lost++;
-      }
-      final row = b.row(i);
-      _put(row);
+/// Add the samples of [b] to [ring], filling lost ones (a gap in the
+/// 8-bit sample counter) by linear interpolation, as in recordings.
+void _addBlock(RegularRing ring, SampleBlock b, double refRate, _Counter last) {
+  for (var i = 0; i < b.length; i++) {
+    final idx = b.sampleIdx[i];
+    if (last.idx < 0) {
+      ring.t0 = refRate > 0 ? b.sampleRefIdx[i] / refRate : 0;
+    } else {
+      var step = (idx - last.idx) % 256;
+      if (step == 0) step = 256;
+      ring.fill(step - 1, b.data, i * b.channelCount);
     }
-  }
-
-  void _put(List<double> row) {
-    final slot = written % capacity;
-    for (var c = 0; c < channelCount; c++) {
-      _data[c][slot] = row[c];
-      _last[c] = row[c];
-    }
-    written++;
-  }
-
-  /// Copy ordinals [from, to) of [channel] into [dest] at [offset].
-  void copy(int channel, int from, int to, Float64List dest, int offset) {
-    final a = math.max(from, first), z = math.min(to, written);
-    final src = _data[channel];
-    for (var o = a; o < z; o++) {
-      dest[offset + o - from] = src[o % capacity];
-    }
+    last.idx = idx;
+    ring.add(b.data, i * b.channelCount);
   }
 }
 
-/// Samples of an irregular port, grown without limit (events are rare).
-class _IrregularBuffer {
-  final int channelCount;
-  final List<double> times = [];
-  final List<List<double>> values;
-
-  _IrregularBuffer(this.channelCount)
-    : values = List.generate(channelCount, (_) => []);
-
-  void add(SampleBlock b, double refRate) {
-    for (var i = 0; i < b.length; i++) {
-      times.add(refRate > 0 ? b.sampleRefIdx[i] / refRate : 0);
-      for (var c = 0; c < channelCount; c++) {
-        values[c].add(b.value(i, c));
-      }
-    }
-  }
+class _Counter {
+  int idx = -1;
 }
 
 /// A connected Hyperscanner streaming samples.
-class LiveSession extends ChangeNotifier {
+class LiveSession extends ChangeNotifier implements LiveData {
   final HyperscannerSession session;
   final String portName;
-  final Map<int, _RegularBuffer> _regular = {};
-  final Map<int, _IrregularBuffer> _irregular = {};
+  final Map<int, RegularRing> _regular = {};
+  final Map<int, _Counter> _counters = {};
+  final Map<int, IrregularLog> _irregular = {};
   late final StreamSubscription<SampleBlock> _sub;
-  final _changes = _Changes();
+  final _changes = Changes();
+
+  /// Sees every block as it arrives, with the reference rate that turns
+  /// `sampleRefIdx` into seconds (the LSL outlet).
+  void Function(SampleBlock block, double refRate)? tap;
   bool _stopped = false;
   String? _error;
   DateTime? _recordingSince;
@@ -137,6 +75,7 @@ class LiveSession extends ChangeNotifier {
 
   String? get error => _error;
 
+  @override
   Listenable get changes => _changes;
 
   double get _refRate {
@@ -144,7 +83,7 @@ class LiveSession extends ChangeNotifier {
     return p < 0 ? 0 : config.port(p).samplingRate.toDouble();
   }
 
-  /// Latest time with data.
+  @override
   double get now {
     final r = _refRate;
     return r > 0 ? config.sampleRefIdx / r : 0;
@@ -154,20 +93,26 @@ class LiveSession extends ChangeNotifier {
 
   void _onBlock(SampleBlock b) {
     final rate = config.port(b.portIdx).samplingRate.toDouble();
+    final refRate = _refRate;
     if (rate > 0) {
       final buf = _regular[b.portIdx];
       if (buf == null || buf.channelCount != b.channelCount) {
-        _regular[b.portIdx] = _RegularBuffer(b.channelCount, rate);
+        _regular[b.portIdx] = RegularRing(b.channelCount, rate);
+        _counters[b.portIdx] = _Counter();
         notifyListeners(); // a new port: tabs change
       }
-      _regular[b.portIdx]!.add(b, _refRate);
+      _addBlock(_regular[b.portIdx]!, b, refRate, _counters[b.portIdx]!);
     } else {
       final buf = _irregular[b.portIdx] ??= () {
         scheduleMicrotask(notifyListeners);
-        return _IrregularBuffer(b.channelCount);
+        return IrregularLog(b.channelCount);
       }();
-      buf.add(b, _refRate);
+      for (var i = 0; i < b.length; i++) {
+        final t = refRate > 0 ? b.sampleRefIdx[i] / refRate : 0.0;
+        buf.add(t, b.data, i * b.channelCount);
+      }
     }
+    tap?.call(b, refRate);
     _changes.ping();
   }
 
@@ -227,66 +172,31 @@ class LiveSession extends ChangeNotifier {
 
   // -- data -----------------------------------------------------------------
 
-  /// Columns of the regular channels [refs] over ticks [from, to) of the
-  /// grid at [rate] Hz (tick = time × rate), NaN where there is no data.
+  @override
   List<Float64List>? columnsAt(
     List<HsChannelRef> refs,
     double rate,
     int from,
     int to,
-  ) {
-    final bufs = {for (final r in refs) r.port: _regular[r.port]};
-    if (bufs.values.any((b) => b == null)) return null;
-    final n = math.max(0, to - from);
-    final cols = [
-      for (final _ in refs) Float64List(n)..fillRange(0, n, double.nan),
-    ];
-    for (var i = 0; i < refs.length; i++) {
-      final b = bufs[refs[i].port]!;
-      final origin = _origin(b, rate);
-      b.copy(refs[i].channel, from - origin, to - origin, cols[i], 0);
-    }
-    return cols;
-  }
+  ) => ringColumns(_regular, refs, rate, from, to);
 
-  /// Tick of a buffer's ordinal 0 on the grid at [rate].
-  static int _origin(_RegularBuffer b, double rate) => (b.t0 * rate).round();
+  @override
+  (int, int)? tickRange(List<HsChannelRef> refs, double rate) =>
+      ringTickRange(_regular, refs, rate);
 
-  /// Ticks [first, end) that every port of [refs] has data for, or null
-  /// if a port has none yet.
-  (int, int)? tickRange(List<HsChannelRef> refs, double rate) {
-    int? first, end;
-    for (final port in {for (final r in refs) r.port}) {
-      final b = _regular[port];
-      if (b == null || b.written == 0) return null;
-      final o = _origin(b, rate);
-      first = math.max(first ?? o + b.first, o + b.first);
-      end = math.min(end ?? o + b.written, o + b.written);
-    }
-    if (first == null || end == null) return null;
-    return (first, math.max(first, end));
-  }
-
-  EventSamples events(int port) {
-    final b = _irregular[port];
-    if (b == null) return EventSamples.empty;
-    return EventSamples(Float64List.fromList(b.times), [
-      for (final v in b.values) Float32List.fromList(v),
-    ]);
-  }
+  @override
+  EventSamples events(int port) =>
+      _irregular[port]?.events() ?? EventSamples.empty;
 }
 
-class _Changes extends ChangeNotifier {
-  void ping() => notifyListeners();
-}
-
-/// One tab's view of a live device: the newest [liveBufferS] seconds.
+/// One tab's view of live data (a device or an LSL stream): the newest
+/// [liveBufferS] seconds.
 ///
 /// Processed data (reference, filters, mean) is kept in an
 /// [HsLiveProcessor] that takes in each new sample once, so a redraw only
 /// copies the window instead of filtering it again.
 class LiveStreamSource implements StreamSource {
-  final LiveSession session;
+  final LiveData session;
   @override
   final StreamInfo info;
 

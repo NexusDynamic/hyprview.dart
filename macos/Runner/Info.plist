@@ -28,5 +28,12 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>hyprview uses the local network to receive and publish Lab Streaming Layer (LSL) streams.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_liblsl._tcp</string>
+		<string>_liblsl._udp</string>
+	</array>
 </dict>
 </plist>

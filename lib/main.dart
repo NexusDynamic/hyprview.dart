@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
+import 'lsl/lsl.dart';
 import 'settings/prefs.dart';
 import 'ui/app_state.dart';
 import 'ui/main_window.dart';
@@ -14,6 +15,12 @@ Future<void> main(List<String> args) async {
   if (kIsWeb) HsdFile.webWorkerUrl = 'hsd_worker.js';
   final prefs = Preferences();
   await prefs.load();
+  // Must come before any other LSL call; loads liblsl only if not default.
+  try {
+    lsl.configure(prefs.lsl.network);
+  } catch (e) {
+    debugPrint('LSL configuration: $e');
+  }
   runApp(HyprviewApp(prefs: prefs, files: args));
 }
 

@@ -1,0 +1,356 @@
+@Tags(['lsl'])
+library;
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hyprview/display/manchester.dart';
+import 'package:hyprview/lsl/lsl.dart';
+import 'package:hyprview/sources/file_session.dart';
+import 'package:hyprview/sources/live_session.dart';
+import 'package:hyprview/sources/lsl_outlets.dart';
+import 'package:hyprview/sources/lsl_session.dart';
+import 'package:libhyperscanner/libhyperscanner.dart';
+
+import 'support/fake_device.dart';
+
+/// Wait for [name] to be discovered (with [sourceId], if given).
+Future<LslStreamDescription> _find(
+  LslDiscovery d,
+  String name, {
+  String? sourceId,
+}) async {
+  for (var i = 0; i < 100; i++) {
+    final s = await d.streams();
+    for (final x in s) {
+      if (x.name == name && (sourceId == null || x.sourceId == sourceId)) {
+        return x;
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  throw StateError('$name not found');
+}
+
+/// Pull until [n] samples arrived.
+Future<List<LslChunk>> _pullN(LslInlet inlet, int n) async {
+  final chunks = <LslChunk>[];
+  var got = 0;
+  for (var i = 0; i < 200 && got < n; i++) {
+    final c = await inlet.pull(1024);
+    if (c.length > 0) {
+      chunks.add(c);
+      got += c.length;
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+  return chunks;
+}
+
+void main() {
+  test('numeric outlet to inlet, with metadata and time stamps', () async {
+    expect(lsl.supported, isTrue);
+    final name = 'hyprview_test_${DateTime.now().microsecondsSinceEpoch}';
+    final outlet = await lsl.createOutlet(
+      LslOutletSpec(
+        name: name,
+        type: 'EEG',
+        channelCount: 2,
+        rate: 100,
+        sourceId: name,
+        channels: const [
+          LslChannel('Cz', unit: 'uV'),
+          LslChannel('Pz', unit: 'uV'),
+        ],
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    final inlet = await lsl.openInlet(
+      await _find(discovery, name),
+      const LslInletOptions(),
+    );
+    expect(inlet.channels.map((c) => c.label), ['Cz', 'Pz']);
+    expect(inlet.channels.first.unit, 'uV');
+    expect(inlet.stream.rate, 100);
+
+    // Let the inlet connect before pushing (liblsl drops earlier samples).
+    await inlet.pull(1);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final t = lsl.clock();
+    await outlet.push(
+      Float32List.fromList([for (var i = 0; i < 20; i++) i.toDouble()]),
+      Float64List.fromList([for (var i = 0; i < 10; i++) t + i / 100]),
+    );
+    final chunks = await _pullN(inlet, 10);
+    final values = [for (final c in chunks) ...c.values!];
+    final times = [for (final c in chunks) ...c.times];
+    expect(values, [for (var i = 0; i < 20; i++) i.toDouble()]);
+    // Clock sync puts the time stamps on our clock; dejitter may nudge them.
+    expect(times.first, closeTo(t, 0.05));
+
+    await inlet.close();
+    await outlet.close();
+    discovery.close();
+  });
+
+  test('string marker outlet keeps its time stamps', () async {
+    final name = 'hyprview_markers_${DateTime.now().microsecondsSinceEpoch}';
+    final outlet = await lsl.createOutlet(
+      LslOutletSpec(
+        name: name,
+        type: 'Markers',
+        channelCount: 1,
+        rate: 0,
+        format: LslFormat.string,
+        sourceId: name,
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    final found = await _find(discovery, name);
+    expect(found.format, LslFormat.string);
+    final inlet = await lsl.openInlet(
+      found,
+      const LslInletOptions(dejitter: false),
+    );
+    await inlet.pull(1);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final t = lsl.clock() - 2;
+    await outlet.pushStrings(['start'], t);
+    await outlet.pushStrings(['42'], t + 1);
+    final chunks = await _pullN(inlet, 2);
+    expect([for (final c in chunks) ...c.strings!], ['start', '42']);
+    final times = [for (final c in chunks) ...c.times];
+    expect(times[0], closeTo(t, 0.01));
+    expect(times[1], closeTo(t + 1, 0.01));
+    await inlet.close();
+    await outlet.close();
+    discovery.close();
+  });
+
+  test('an LSL session fills gaps and shows markers with their text', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final outlet = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'hyprview_session_$id',
+        type: 'EEG',
+        channelCount: 2,
+        rate: 100,
+        sourceId: 'session_$id',
+      ),
+      const LslOutletOptions(),
+    );
+    final markers = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'hyprview_session_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        rate: 0,
+        format: LslFormat.string,
+        sourceId: 'session_markers_$id',
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    // Exact time stamps, so the gap below is where it was pushed.
+    const options = LslInletOptions(dejitter: false);
+    final session = await LslSession.open(
+      await _find(discovery, 'hyprview_session_$id'),
+      options,
+    );
+    final markerSession = await LslSession.open(
+      await _find(discovery, 'hyprview_session_markers_$id'),
+      options,
+    );
+    expect(session.info.rate, 100);
+    expect(session.info.labels, ['ch1', 'ch2']);
+    expect(markerSession.info.irregular, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+
+    // The last 2 s at 100 Hz, with samples 100-109 missing.
+    final t = lsl.clock() - 2;
+    final kept = [
+      for (var i = 0; i < 200; i++)
+        if (i < 100 || i >= 110) i,
+    ];
+    await outlet.push(
+      Float32List.fromList([
+        for (final i in kept) ...[i.toDouble(), -i.toDouble()],
+      ]),
+      Float64List.fromList([for (final i in kept) t + i / 100]),
+    );
+    await markers.pushStrings(['go'], t + 0.5);
+    await markers.pushStrings(['7'], t + 1.5);
+    for (var i = 0; i < 100 && session.received < kept.length; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    for (var i = 0; i < 100 && markerSession.received < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(session.received, kept.length);
+    expect(session.lostSampleCount, 10);
+    // Both streams count time from when the first of them opened.
+    final end = session.now;
+    expect(markerSession.now, greaterThanOrEqualTo(end - 0.1));
+
+    final source = LiveStreamSource(session, session.info);
+    final w = (await source.read(end - 2.1, end, HsDerivedSpec.none))!;
+    // Where sample 0 is in the window (time 0 is not on this stream).
+    final at = w.channels[0].indexOf(0);
+    expect(at, greaterThanOrEqualTo(0));
+    expect(w.channels[0].skip(at).where((v) => !v.isNaN), hasLength(200));
+    expect(w.channels[0][at + 50], 50);
+    expect(w.channels[1][at + 150], -150);
+    // The gap is interpolated between samples 99 and 110.
+    expect(w.channels[0][at + 105], closeTo(105, 1e-3));
+
+    final e = LiveStreamSource(markerSession, markerSession.info).events();
+    expect(e.markers, isTrue);
+    expect(e.text![0], ['go', '7']);
+    expect(e.times[1] - e.times[0], closeTo(1, 1e-6));
+    // The numeric value where there is one.
+    expect(e.channels[0][0].isNaN, isTrue);
+    expect(e.channels[0][1], 7);
+
+    await session.close();
+    await markerSession.close();
+    await outlet.close();
+    await markers.close();
+    discovery.close();
+  });
+
+  test('a live device is published, with decoded triggers', () async {
+    const eeg = FakePort(0, 'eeg', 500, [
+      FakeChannel('ch1', 24, oneLsb: 1),
+      FakeChannel('ch2', 24, oneLsb: 1),
+    ]);
+    final events = testPorts[1];
+    final device = FakeHyperscanner(ports: [eeg, events]);
+    final live = await LiveSession.connect(device, 'fake');
+    final outlets = await DeviceOutlets.start(
+      live,
+      const LslOutletOptions(),
+      decoded: () => (
+        refs: {const HsChannelRef(7, 2)},
+        settings: const ManchesterSettings(),
+      ),
+      onError: (e) => fail(e),
+    );
+    // Marker outlets open with the first push.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final n = live.config.device.deviceNumber;
+    final discovery = lsl.discover();
+    const options = LslInletOptions(dejitter: false);
+    final data = await lsl.openInlet(
+      await _find(
+        discovery,
+        'Hyperscanner${n}_port0_eeg',
+        sourceId: 'hyperscanner-$n-port0',
+      ),
+      options,
+    );
+    expect(data.channels.map((c) => c.label), ['ch1', 'ch2']);
+    expect(data.stream.rate, 500);
+    final marker = await lsl.openInlet(
+      await _find(discovery, 'Hyperscanner${n}_port7_trig_in0_manchester'),
+      options,
+    );
+    await data.pull(1);
+    await marker.pull(1);
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+
+    // 3 s of a ramp, and the word 37 on trig_in0 from 0.5 s.
+    final word = manchesterEncode(37, rate: 500);
+    final bytes = BytesBuilder();
+    var level = false, eventIdx = 0;
+    for (var j = 0; j < 1500; j++) {
+      bytes.add(eeg.encode(j, [j, -j]));
+      final k = j - 250;
+      final high = k >= 0 && k < word.length && word[k] > 0;
+      if (high != level) {
+        level = high;
+        bytes.add(events.encode(eventIdx++, [0, 0, high ? 1 : 0, 0, 0]));
+      }
+    }
+    device.send(bytes.takeBytes());
+
+    final chunks = await _pullN(data, 1500);
+    final values = [for (final c in chunks) ...c.values!];
+    final times = [for (final c in chunks) ...c.times];
+    expect(times, hasLength(1500));
+    expect(values[2 * 700], 700);
+    expect(values[2 * 700 + 1], -700);
+    expect(times[1000] - times[0], closeTo(2, 1e-6));
+
+    final words = await _pullN(marker, 1);
+    expect(words.single.strings, ['37']);
+    // Stamped at the word's onset on the device's clock.
+    expect(words.single.times.single - times[0], closeTo(0.5, 0.01));
+
+    await data.close();
+    await marker.close();
+    await outlets.close();
+    await live.close();
+    discovery.close();
+  });
+
+  test('a recording is replayed in real time', () async {
+    final file = await FileSession.open(
+      'small.hsd',
+      HsByteSourceSpec.path(File('test/fixtures/small.hsd').absolute.path),
+    );
+    while (!file.index.complete) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final eeg = file.ports.firstWhere((p) => !p.irregular);
+    final p = eeg.channels.first.port;
+    final n = file.index.config.device.deviceNumber;
+    final replay = await RecordingReplay.start(
+      file,
+      from: 1,
+      options: const LslOutletOptions(),
+      onError: (e) => fail(e),
+    );
+    final discovery = lsl.discover();
+    final inlet = await lsl.openInlet(
+      await _find(
+        discovery,
+        'Hyperscanner${n}_port${p}_${eeg.kind.name}',
+        sourceId: 'hyperscanner-$n-port$p-replay',
+      ),
+      const LslInletOptions(dejitter: false),
+    );
+    final started = lsl.clock();
+    final chunks = await _pullN(inlet, (eeg.rate * 0.5).round());
+    final times = [for (final c in chunks) ...c.times];
+    final values = [for (final c in chunks) ...c.values!];
+    // Real time: samples arrive about as fast as they are stamped.
+    expect(times.last - times.first, lessThan(lsl.clock() - started + 0.1));
+    expect(replay.position, greaterThan(1));
+    final w = await file.file.read(
+      HsReadRequest(channels: eeg.channels, t0: 1, t1: 3),
+    );
+    final first = [for (var c = 0; c < eeg.channelCount; c++) values[c]];
+    // The first sample received matches some sample of the recording.
+    final i = [
+      for (var k = 0; k < w.length; k++)
+        if (List.generate(
+          eeg.channelCount,
+          (c) => w.channels[c][k] == first[c],
+        ).every((x) => x))
+          k,
+    ];
+    expect(i, isNotEmpty);
+    // And consecutive samples follow the recording.
+    for (var k = 1; k < 20; k++) {
+      expect(values[k * eeg.channelCount], w.channels[0][i.first + k]);
+    }
+    await inlet.close();
+    await replay.close();
+    await file.close();
+    discovery.close();
+  });
+}

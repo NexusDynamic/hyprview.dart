@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.zeyus.hyprview"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android (LSL local network permissions) needs 37.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

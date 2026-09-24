@@ -501,6 +501,8 @@ class StreamController extends ChangeNotifier {
   /// decoded).
   List<List<DecodedWord>> words() {
     final e = events();
+    // Marker streams carry their values as text already.
+    if (e.markers) return const [];
     final key = (_settings.decoded, _manchester, e.length, source.end);
     if (_words != null && _wordsKey == key) return _words!;
     _wordsKey = key;

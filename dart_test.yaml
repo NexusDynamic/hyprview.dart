@@ -1,0 +1,6 @@
+tags:
+  # Needs a working LSL network stack on loopback (multicast); run with
+  # `flutter test --tags lsl`, excluded from CI with `-x lsl` if needed.
+  lsl:
+  # Throughput numbers (prints them); `flutter test --tags benchmark`.
+  benchmark:

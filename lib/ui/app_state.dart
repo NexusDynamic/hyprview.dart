@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
 
+import '../lsl/lsl.dart';
 import '../model/groups.dart';
 import '../model/stream_info.dart';
 import '../model/view_settings.dart';
@@ -10,14 +11,17 @@ import '../platform/files.dart';
 import '../platform/serial.dart';
 import '../settings/prefs.dart';
 import '../sources/file_session.dart';
+import '../sources/live_buffers.dart';
 import '../sources/live_session.dart';
+import '../sources/lsl_outlets.dart';
+import '../sources/lsl_session.dart';
 import '../sources/stream_source.dart';
 import 'stream_controller.dart';
 
 /// One tab: a stream group of a recording or of the live device.
 class TabEntry {
   final StreamController controller;
-  final Object session; // FileSession or LiveSession
+  final Object session; // FileSession, LiveSession or LslSession
   final StreamGroup group;
 
   TabEntry(this.controller, this.session, this.group);
@@ -25,6 +29,9 @@ class TabEntry {
   String get title {
     final s = session;
     if (s is FileSession) return '${s.name} · ${group.info.name}';
+    if (s is LslSession) {
+      return 'LSL · ${group.info.name}${s.error != null ? ' (error)' : ''}';
+    }
     final live = s as LiveSession;
     return 'HS · ${group.info.name}${live.stopped ? ' (stopped)' : ''}';
   }
@@ -32,6 +39,7 @@ class TabEntry {
   String get tooltip {
     final s = session;
     if (s is FileSession) return s.path ?? s.name;
+    if (s is LslSession) return s.describe();
     return (s as LiveSession).describe();
   }
 }
@@ -64,6 +72,24 @@ class AppState extends ChangeNotifier {
 
   final Map<String, _Remembered> _remembered = {};
   final Map<Object, Set<String>> _portKeys = {};
+
+  /// Streams received over LSL, one tab each.
+  final List<LslSession> lslSessions = [];
+
+  /// Streams on the network, while the LSL dialog looks for them.
+  List<LslStreamDescription> lslStreams = [];
+  LslDiscovery? _discovery;
+  Timer? _discoveryTimer;
+  final Set<String> lslConnecting = {};
+
+  /// The live device published over LSL.
+  DeviceOutlets? outlets;
+
+  /// A recording being played over LSL.
+  RecordingReplay? replay;
+
+  /// Outlets being created (publishing or replay).
+  bool _startingOutlets = false;
 
   late final SerialPortProvider serial = serialPortProvider();
   List<SerialPortInfo> devicePorts = [];
@@ -222,6 +248,8 @@ class AppState extends ChangeNotifier {
     final session = live;
     if (session == null) return;
     live = null;
+    await outlets?.close();
+    outlets = null;
     await session.close();
     setStatus('Disconnected');
     notifyListeners();
@@ -251,16 +279,191 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // -- LSL ------------------------------------------------------------------
+
+  bool get lslSupported => lsl.supported;
+
+  /// Look for LSL streams until [stopDiscovery], updating [lslStreams].
+  Future<void> startDiscovery() async {
+    if (!lsl.supported || _discovery != null) return;
+    await lsl.prepare();
+    try {
+      _discovery = lsl.discover();
+    } catch (e) {
+      setStatus('Could not look for LSL streams: $e');
+      return;
+    }
+    Future<void> poll() async {
+      final d = _discovery;
+      if (d == null) return;
+      try {
+        final found = await d.streams();
+        if (_discovery != d) return;
+        found.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+        lslStreams = found;
+        notifyListeners();
+      } catch (e) {
+        setStatus('Could not look for LSL streams: $e');
+      }
+    }
+
+    await poll();
+    _discoveryTimer = Timer.periodic(const Duration(seconds: 1), (_) => poll());
+  }
+
+  void stopDiscovery() {
+    _discoveryTimer?.cancel();
+    _discoveryTimer = null;
+    _discovery?.close();
+    _discovery = null;
+    lslStreams = [];
+  }
+
+  /// Whether the stream [key] is open in a tab.
+  bool lslOpen(String key) => lslSessions.any((s) => s.key == key);
+
+  /// Receive [stream] in a new tab.
+  Future<void> connectLsl(LslStreamDescription stream) async {
+    if (lslOpen(stream.key) || !lslConnecting.add(stream.key)) return;
+    setStatus('Connecting to ${stream.name}…');
+    try {
+      final session = await LslSession.open(stream, prefs.lsl.inlet);
+      lslSessions.add(session);
+      session.addListener(() => _onLslChanged(session));
+      final before = tabs.length;
+      _rebuildTabs(session);
+      current = before;
+      setStatus(session.describe());
+    } catch (e) {
+      error = 'Could not connect to ${stream.name}: $e';
+      setStatus(error!);
+    } finally {
+      lslConnecting.remove(stream.key);
+      notifyListeners();
+    }
+  }
+
+  void _onLslChanged(LslSession session) {
+    if (currentTab?.session == session) status = session.describe();
+    notifyListeners();
+  }
+
+  /// Trigger channels decoded in the tabs of [session], to publish.
+  DecodedChannels _decodedOf(Object session) => (
+    refs: {
+      for (final t in tabs)
+        if (t.session == session)
+          for (final c in t.controller.settings.decoded)
+            if (c < t.group.info.channels.length) t.group.info.channels[c],
+    },
+    settings: prefs.manchester,
+  );
+
+  /// Publish the live device over LSL, or stop.
+  Future<void> toggleForwarding() async {
+    final session = live;
+    if (outlets != null) {
+      await outlets!.close();
+      outlets = null;
+      setStatus('LSL outlet stopped');
+      return;
+    }
+    if (session == null || session.stopped || !lsl.supported) return;
+    if (_startingOutlets) return;
+    _startingOutlets = true;
+    await lsl.prepare();
+    try {
+      outlets = await DeviceOutlets.start(
+        session,
+        prefs.lsl.outlet,
+        decoded: () => _decodedOf(session),
+        onError: setStatus,
+      );
+      setStatus(
+        'Publishing device ${session.config.device.deviceNumber} over LSL '
+        '(${outlets!.streamCount} streams)',
+      );
+    } catch (e) {
+      error = 'Could not publish over LSL: $e';
+      setStatus(error!);
+    } finally {
+      _startingOutlets = false;
+    }
+  }
+
+  /// Play [file] over LSL from [from] seconds, or stop the replay.
+  Future<void> toggleReplay(FileSession file, double from) async {
+    if (replay != null) {
+      final same = replay!.file == file;
+      await stopReplay();
+      if (same) return;
+    }
+    if (!lsl.supported || _startingOutlets) return;
+    _startingOutlets = true;
+    await lsl.prepare();
+    setStatus('Starting LSL replay of ${file.name}…');
+    try {
+      final r = await RecordingReplay.start(
+        file,
+        from: from,
+        options: prefs.lsl.outlet,
+        decoded: _decodedOf(file),
+        loop: prefs.lsl.replayLoop,
+        onError: setStatus,
+      );
+      replay = r;
+      r.addListener(() {
+        if (replay != r) return;
+        if (r.finished) {
+          stopReplay();
+          setStatus('LSL replay of ${file.name} finished');
+        } else {
+          notifyListeners();
+        }
+      });
+      setStatus('Replaying ${file.name} over LSL (${r.streamCount} streams)');
+    } catch (e) {
+      error = 'Could not replay ${file.name}: $e';
+      setStatus(error!);
+    } finally {
+      _startingOutlets = false;
+    }
+  }
+
+  Future<void> stopReplay() async {
+    final r = replay;
+    if (r == null) return;
+    replay = null;
+    notifyListeners();
+    await r.close();
+  }
+
+  /// Save LSL settings. Network settings apply after a restart.
+  Future<void> setLslOptions(LslOptions o) async {
+    prefs.lsl = o;
+    await prefs.save();
+  }
+
   // -- tabs -----------------------------------------------------------------
 
-  List<StreamInfo> _ports(Object session) =>
-      session is FileSession ? session.ports : (session as LiveSession).ports;
+  List<StreamInfo> _ports(Object session) => switch (session) {
+    FileSession s => s.ports,
+    LslSession s => [s.info],
+    _ => (session as LiveSession).ports,
+  };
 
   /// Replace the tabs of [session] with one per stream group.
   void _rebuildTabs(Object session) {
     final ports = _ports(session);
     _portKeys[session] = {for (final p in ports) p.key};
-    final groups = buildGroups(ports, prefs.ports);
+    // An LSL stream is one tab; Port setup is for the device's ports.
+    final groups = session is LslSession
+        ? [
+            StreamGroup(session.info, [session.info]),
+          ]
+        : buildGroups(ports, prefs.ports);
     final old = [
       for (final t in tabs)
         if (t.session == session) t,
@@ -286,7 +489,7 @@ class AppState extends ChangeNotifier {
   StreamController _controller(Object session, StreamGroup g) {
     final StreamSource source = session is FileSession
         ? FileStreamSource(session, g.info)
-        : LiveStreamSource(session as LiveSession, g.info);
+        : LiveStreamSource(session as LiveData, g.info);
     final labels = g.info.labels;
     // Settings the tab had earlier in this session win over the defaults
     // from Preferences.
@@ -320,7 +523,11 @@ class AppState extends ChangeNotifier {
   }
 
   String _rememberKey(Object session, StreamGroup g) {
-    final prefix = session is FileSession ? 'file:${session.name}' : 'live';
+    final prefix = switch (session) {
+      FileSession s => 'file:${s.name}',
+      LslSession s => s.key,
+      _ => 'live',
+    };
     return '$prefix:${g.info.kind.name}:${g.info.rate}';
   }
 
@@ -340,7 +547,11 @@ class AppState extends ChangeNotifier {
     if (!tabs.any((x) => x.session == t.session)) {
       final s = t.session;
       if (s is FileSession) {
+        if (replay?.file == s) await stopReplay();
         files.remove(s);
+        await s.close();
+      } else if (s is LslSession) {
+        lslSessions.remove(s);
         await s.close();
       } else if (s is LiveSession && s == live) {
         await disconnect();
@@ -404,10 +615,16 @@ class AppState extends ChangeNotifier {
     for (final t in tabs) {
       t.controller.dispose();
     }
+    replay?.close();
+    outlets?.close();
     for (final f in files) {
       f.close();
     }
+    for (final s in lslSessions) {
+      s.close();
+    }
     live?.close();
+    stopDiscovery();
     super.dispose();
   }
 }

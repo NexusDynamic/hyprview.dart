@@ -40,6 +40,10 @@ class ControlsPanel extends StatelessWidget {
   bool get _isEvent =>
       controller.info.kind == Kind.event || controller.info.irregular;
 
+  /// Whether channels can be decoded as Manchester triggers (not for
+  /// streams whose values are text, which get no [onDecoderSettings]).
+  bool get _decodable => _isEvent && onDecoderSettings != null;
+
   Widget _build(BuildContext context) {
     final c = controller;
     final theme = Theme.of(context);
@@ -334,7 +338,7 @@ class ControlsPanel extends StatelessWidget {
               header('Channel', expand: true),
               header('Show', width: 48),
               if (info.badChannels) header('Bad', width: 48),
-              if (_isEvent) header('Decode', width: 56),
+              if (_decodable) header('Decode', width: 56),
               if (perChannel) header('Scale', width: 70),
             ],
           ),
@@ -394,7 +398,7 @@ class ControlsPanel extends StatelessWidget {
                           onChanged: (v) => c.setExcluded(ch, v!),
                         ),
                       ),
-                    if (_isEvent)
+                    if (_decodable)
                       SizedBox(
                         width: 56,
                         child: Checkbox(
@@ -443,7 +447,7 @@ class ControlsPanel extends StatelessWidget {
                   onPressed: () => c.update(s.copyWith(bad: const {})),
                   child: const Text('Include all'),
                 ),
-              if (_isEvent)
+              if (_decodable)
                 TextButton(
                   onPressed: onDecoderSettings,
                   child: const Text('Decoder settings…'),

@@ -1,7 +1,7 @@
 name: hyprview
 description: "Hyperscanner live stream and HSD viewer"
 publish_to: 'none'
-version: 0.4.3+0
+version: 0.5.0+0
 
 environment:
   sdk: ^3.13.2
@@ -9,15 +9,25 @@ environment:
 dependencies:
   desktop_drop: ^0.8.4
   easy_shared_preferences: ^1.1.2
+  ffi: ^2.2.0
   fftea: ^1.5.0+1
   file_picker: ^13.1.0
   flutter:
     sdk: flutter
+  flutter_multicast_lock: ^1.2.1
   libhyperscanner:
     git:
       url: https://gitlab.au.dk/zeyus/libhyperscanner.dart.git
       ref: v0.4.1
+  # LSL (desktop and mobile only; never imported on the web, see
+  # lib/lsl/lsl.dart). Until the next pub release this is a checkout of the
+  # feature/coordinator-tests-and-ws branch next to this repository, cloned
+  # with its submodules (pub does not fetch git submodules, which hold the
+  # liblsl sources). See "LSL" in README.md.
+  liblsl:
+    path: ../liblsl.dart/packages/liblsl
   path_provider: ^2.1.6
+  permission_handler: ^13.0.1
   usb_serial: ^0.5.2
   web: ^1.1.1
 

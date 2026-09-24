@@ -1,5 +1,14 @@
 # hyprview changelog
 
+## 0.5.0
+
+- LSL (desktop and Android; not on the web): view any LSL stream on the
+  network, including irregular and string (marker) streams; publish the live
+  device's ports, and decoded Manchester triggers, as LSL streams; replay a
+  recording over LSL in real time. Advanced settings in LSL → Settings.
+- Draw the bad-channel cross instead of using a ✕ glyph, which the web's
+  default font does not have.
+
 ## v0.4.3
 
 - Fix a plugin issue on web deployment

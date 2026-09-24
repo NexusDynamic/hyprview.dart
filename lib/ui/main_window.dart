@@ -9,8 +9,10 @@ import '../platform/files.dart';
 import '../settings/prefs.dart';
 import '../sources/file_session.dart';
 import '../sources/live_session.dart';
+import '../sources/lsl_session.dart';
 import 'app_state.dart';
 import 'dialogs/dialogs.dart';
+import 'dialogs/lsl_dialogs.dart';
 import 'panel/controls_panel.dart';
 import 'panel/quick_bar.dart';
 import 'plot/overview_strip.dart';
@@ -95,6 +97,8 @@ class _MainWindowState extends State<MainWindow> {
   }
 
   Future<void> _renameChannel(StreamController c, int ch) async {
+    // Names belong to the device's ports (Port setup), not LSL streams.
+    if (app.currentTab?.session is LslSession) return;
     final info = c.info;
     final ref = info.channels[ch];
     final port = app.portOf(ref);
@@ -121,6 +125,69 @@ class _MainWindowState extends State<MainWindow> {
       t.controller.manchester = result;
     }
   }
+
+  // -- LSL ------------------------------------------------------------------
+
+  void _lslStreams() => showLslStreams(context, app);
+
+  bool get _canForward => app.live != null && !app.live!.stopped;
+
+  /// The recording of the current tab, to replay.
+  FileSession? get _replayable {
+    final s = app.currentTab?.session;
+    return s is FileSession ? s : null;
+  }
+
+  /// Replay the current tab's recording from its window, or stop.
+  void _toggleReplay() {
+    final r = app.replay;
+    if (r != null) {
+      app.stopReplay();
+      app.setStatus('LSL replay stopped');
+      return;
+    }
+    final file = _replayable;
+    if (file == null) return;
+    app.toggleReplay(file, app.currentTab!.controller.t0);
+  }
+
+  String _replayLabel() {
+    final r = app.replay;
+    if (r == null) return 'Replay over LSL';
+    return 'Stop LSL replay (${r.position.toStringAsFixed(0)} / '
+        '${r.end.toStringAsFixed(0)} s)';
+  }
+
+  List<Widget> _lslMenuItems() => [
+    MenuItemButton(onPressed: _lslStreams, child: const Text('View streams…')),
+    MenuItemButton(
+      onPressed: _canForward || app.outlets != null
+          ? app.toggleForwarding
+          : null,
+      leadingIcon: Icon(
+        app.outlets != null ? Icons.check_box : Icons.check_box_outline_blank,
+        size: 18,
+      ),
+      child: const Text('Publish device'),
+    ),
+    MenuItemButton(
+      onPressed: _replayable != null || app.replay != null
+          ? _toggleReplay
+          : null,
+      leadingIcon: Icon(
+        app.replay != null ? Icons.stop : Icons.play_arrow,
+        size: 18,
+      ),
+      child: Text(
+        app.replay != null ? _replayLabel() : 'Replay recording from here',
+      ),
+    ),
+    const Divider(),
+    MenuItemButton(
+      onPressed: () => showLslSettings(context, app),
+      child: const Text('Settings…'),
+    ),
+  ];
 
   void _togglePanel() {
     prefs.panelVisible = !prefs.panelVisible;
@@ -299,6 +366,11 @@ class _MainWindowState extends State<MainWindow> {
                   menuChildren: _deviceMenuItems(),
                   child: const Text('Device'),
                 ),
+              if (app.lslSupported)
+                SubmenuButton(
+                  menuChildren: _lslMenuItems(),
+                  child: const Text('LSL'),
+                ),
               SubmenuButton(
                 menuChildren: [
                   MenuItemButton(
@@ -419,6 +491,43 @@ class _MainWindowState extends State<MainWindow> {
             icon: const Icon(Icons.folder_open),
             label: const Text('Open'),
           ),
+          if (app.lslSupported) ...[
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _lslStreams,
+              icon: const Icon(Icons.hub_outlined),
+              label: const Text('LSL'),
+            ),
+            if (_canForward) ...[
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: const Icon(Icons.podcasts, size: 18),
+                label: const Text('Publish'),
+                tooltip: 'Publish the device\'s ports as LSL streams',
+                selected: app.outlets != null,
+                onSelected: (_) => app.toggleForwarding(),
+              ),
+            ],
+            if (_replayable != null || app.replay != null) ...[
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: Icon(
+                  app.replay != null ? Icons.stop : Icons.play_arrow,
+                  size: 18,
+                ),
+                label: Text(
+                  app.replay != null ? _replayLabel() : 'Replay over LSL',
+                ),
+                tooltip: app.replay != null
+                    ? 'Stop publishing ${app.replay!.file.name}'
+                    : 'Publish this recording as LSL streams in real '
+                          'time, from the start of the window',
+                selected: app.replay != null,
+                showCheckmark: false,
+                onSelected: (_) => _toggleReplay(),
+              ),
+            ],
+          ],
           if (live != null && !live.stopped) ...[
             const SizedBox(width: 8),
             FilledButton.icon(
@@ -466,6 +575,14 @@ class _MainWindowState extends State<MainWindow> {
               app.toggleRecording();
             case 'ports':
               _portSetup();
+            case 'lsl':
+              _lslStreams();
+            case 'lsl_publish':
+              app.toggleForwarding();
+            case 'lsl_replay':
+              _toggleReplay();
+            case 'lsl_settings':
+              showLslSettings(context, app);
             case 'prefs':
               showPreferences(context, prefs);
             case 'help':
@@ -479,6 +596,21 @@ class _MainWindowState extends State<MainWindow> {
             PopupMenuItem(value: 'record', child: Text(_recordLabel())),
           if (app.tabs.isNotEmpty)
             const PopupMenuItem(value: 'ports', child: Text('Port setup…')),
+          if (app.lslSupported) ...[
+            const PopupMenuItem(value: 'lsl', child: Text('LSL streams…')),
+            if (_canForward || app.outlets != null)
+              CheckedPopupMenuItem(
+                value: 'lsl_publish',
+                checked: app.outlets != null,
+                child: const Text('Publish device over LSL'),
+              ),
+            if (_replayable != null || app.replay != null)
+              PopupMenuItem(value: 'lsl_replay', child: Text(_replayLabel())),
+            const PopupMenuItem(
+              value: 'lsl_settings',
+              child: Text('LSL settings…'),
+            ),
+          ],
           const PopupMenuItem(value: 'prefs', child: Text('Preferences…')),
           const PopupMenuItem(value: 'help', child: Text('Keyboard and mouse')),
           const PopupMenuItem(value: 'about', child: Text('About')),
@@ -590,7 +722,9 @@ class _MainWindowState extends State<MainWindow> {
             key: ObjectKey(c),
             controller: c,
             style: style,
-            onRename: (ch) => _renameChannel(c, ch),
+            onRename: tab.session is LslSession
+                ? null
+                : (ch) => _renameChannel(c, ch),
           ),
         ),
         if (!c.live) OverviewStrip(controller: c, style: style),
@@ -607,17 +741,25 @@ class _MainWindowState extends State<MainWindow> {
     );
   }
 
-  Widget _panel(TabEntry tab) => ControlsPanel(
-    key: ObjectKey(tab.controller),
-    controller: tab.controller,
-    dark: Theme.of(context).brightness == Brightness.dark,
-    onPortSetup: _portSetup,
-    onDecoderSettings: () {
-      _decoderSettings(tab.controller);
-      app.rememberDecoded(tab.controller);
-    },
-    onSaveDefaults: () => _saveDefaults(tab),
-  );
+  Widget _panel(TabEntry tab) {
+    final lslStream = tab.session is LslSession
+        ? (tab.session as LslSession).inlet.stream
+        : null;
+    return ControlsPanel(
+      key: ObjectKey(tab.controller),
+      controller: tab.controller,
+      dark: Theme.of(context).brightness == Brightness.dark,
+      // Port setup is for the device's ports; text markers need no decoding.
+      onPortSetup: lslStream == null ? _portSetup : null,
+      onDecoderSettings: lslStream?.format.isString ?? false
+          ? null
+          : () {
+              _decoderSettings(tab.controller);
+              app.rememberDecoded(tab.controller);
+            },
+      onSaveDefaults: () => _saveDefaults(tab),
+    );
+  }
 
   /// Make a tab's settings what new tabs of its kind start with.
   Future<void> _saveDefaults(TabEntry tab) async {
@@ -717,6 +859,14 @@ class _MainWindowState extends State<MainWindow> {
                   ),
                 ),
               ],
+              if (app.lslSupported) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _lslStreams,
+                  icon: const Icon(Icons.hub_outlined),
+                  label: const Text('View an LSL stream…'),
+                ),
+              ],
               if (app.opening.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 const LinearProgressIndicator(),
@@ -770,6 +920,16 @@ class _MainWindowState extends State<MainWindow> {
               device,
               style: theme.textTheme.bodySmall,
               overflow: TextOverflow.ellipsis,
+            ),
+          if (app.outlets != null || app.replay != null)
+            Tooltip(
+              message: app.replay != null
+                  ? 'Replaying ${app.replay!.file.name} over LSL'
+                  : 'Publishing the device over LSL',
+              child: const Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: Icon(Icons.podcasts, size: 14),
+              ),
             ),
           if (s is LiveSession && s.recording)
             const Padding(

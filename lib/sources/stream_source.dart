@@ -9,7 +9,20 @@ class EventSamples {
   final Float64List times;
   final List<Float32List> channels;
 
-  const EventSamples(this.times, this.channels);
+  /// The samples of a string stream (LSL markers) per channel; [channels]
+  /// then hold their numeric values, or NaN.
+  final List<List<String>>? text;
+
+  /// Whether each sample is a moment (drawn as a tick with its [text])
+  /// rather than a level that holds until the next.
+  final bool markers;
+
+  const EventSamples(
+    this.times,
+    this.channels, {
+    this.text,
+    this.markers = false,
+  });
 
   int get length => times.length;
 

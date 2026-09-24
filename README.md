@@ -1,8 +1,9 @@
 # hyprview
 
 Hyperscanner live stream and `.hsd` recording viewer for desktop (Linux,
-macOS, Windows), the web (Chrome, Edge) and mobile. It is a Flutter port of
-the PySide6 `hyperscanner-viewer`, without LSL.
+macOS, Windows), the web (Chrome, Edge) and mobile, with Lab Streaming Layer
+(LSL) support outside the web. It is a Flutter port of the PySide6
+`hyperscanner-viewer`.
 
 ## Features
 
@@ -39,6 +40,30 @@ the PySide6 `hyperscanner-viewer`, without LSL.
   USB serial on Android. Includes recording to `.hsd`: to a file on desktop,
   through the File System Access API on the web, and to app documents on
   Android. iOS can open recordings only.
+- **LSL** (desktop and Android; the web app works without it):
+  - **View streams:** *LSL* in the toolbar lists the streams on the network;
+    *View* opens one in a tab, like a live device. Any channel format and
+    rate works: regular streams get the usual filters and scaling (time
+    stamp gaps are filled by interpolation and counted as lost), irregular
+    ones are drawn as steps, and string streams as markers with their text.
+  - **Publish the device:** with a device connected, *Publish* sends each
+    enabled port as `Hyperscanner<N>_port<P>_<kind>` (source id
+    `hyperscanner-<N>-port<P>`), with the device's channel labels and units,
+    stamped on the device's clock. Channels decoded as Manchester triggers
+    (Decode, in event tabs) also go out as string marker streams
+    `Hyperscanner<N>_port<P>_<label>_manchester`, stamped at each word's
+    onset. As in the Python viewer.
+  - **Replay a recording:** *Replay over LSL* publishes the current
+    recording in real time from the start of the window, under the same
+    names (source ids end in `-replay`), for testing a pipeline without the
+    device.
+  - **Settings** (*LSL → Settings…*, advanced): how often samples are
+    collected and pushed (20 ms), chunk sizes, buffers, clock sync and
+    dejitter, zero-copy blocking sends, looping replays, and the network
+    (known peers for networks without multicast, session id, discovery
+    scope, IPv6; these apply after a restart). Larger intervals and chunks
+    use less CPU for more latency. Receiving 64 channels at 2 kHz uses
+    about 7% of one core, sender included (`test/lsl_bench_test.dart`).
 
 ## Keyboard and mouse
 
@@ -68,6 +93,35 @@ On the web, recordings are indexed in a web worker built from
 `web/hsd_worker.js`, gitignored) before `flutter run -d chrome`; CI builds
 it into the release. Without it the app still works, but indexes on the
 UI thread, which is much slower.
+
+### LSL
+
+LSL uses [liblsl.dart](https://github.com/NexusDynamic/liblsl.dart), whose
+build hook compiles liblsl for the target (so desktop builds need a C++
+compiler, and the first build takes about a minute). Until its next pub
+release, `pubspec.yaml` points at a checkout of the
+`feature/coordinator-tests-and-ws` branch **next to this repository**,
+cloned with its submodules (pub does not fetch git submodules, which hold
+the liblsl sources):
+
+```sh
+git clone --recurse-submodules --branch feature/coordinator-tests-and-ws \
+  https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
+```
+
+CI does the same. Only `lib/lsl/lsl_native.dart` imports liblsl, chosen by a
+conditional import (`dart.library.ffi`) in `lib/lsl/lsl.dart`; the web gets
+`lsl_stub.dart`, so the web build does not include it and hides the LSL
+controls. Tests that need LSL on loopback are tagged `lsl` (excluded in CI):
+`flutter test --tags lsl`.
+
+Platforms: Android asks for local network permissions and takes a Wi-Fi
+multicast lock the first time LSL is used. macOS has the network client and
+server entitlements and a local network usage description. iOS has the
+usage description, but multicast discovery also needs Apple's
+`com.apple.developer.networking.multicast` entitlement, which must be
+requested from Apple and is not in `ios/Runner`; without it only known
+peers work.
 
 `libhyperscanner` is pinned to a tag of its git repository. `usb_serial`
 is overridden with a copy in `third_party/usb_serial` that has its Android
@@ -143,7 +197,9 @@ GITLAB_TOKEN=glpat-… tool/attach_release_asset.sh v0.3.0 hyprview-0.3.0-macos.
 ```
 lib/model/      stream description, port grouping, view settings
 lib/display/    1-2-5 scales, power (Welch), Manchester decoding, colours
-lib/sources/    data behind a tab: recordings (HsdFile), live devices
+lib/sources/    data behind a tab: recordings (HsdFile), live devices, LSL
+                streams; LSL outlets (device, replay)
+lib/lsl/        LSL facade: native backend (liblsl.dart) and web stub
 lib/platform/   file picking, drag and drop, serial ports, recording sinks
 lib/settings/   preferences (easy_shared_preferences)
 lib/ui/         main window, per-tab controller, plot, overview, panel

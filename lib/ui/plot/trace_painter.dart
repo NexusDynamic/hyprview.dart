@@ -9,6 +9,7 @@ import '../../display/colors.dart';
 import '../../display/power.dart';
 import '../../model/stream_info.dart';
 import '../../model/view_settings.dart';
+import '../../sources/stream_source.dart';
 import '../stream_controller.dart';
 
 /// Look of the plots (Preferences).
@@ -250,24 +251,33 @@ class TracePainter extends CustomPainter {
         ? s.refChannels
         : const <int>{};
     final dot = Paint();
+    final cross = Paint()
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
     for (var lane = 0; lane < lanes.length; lane++) {
       final ch = lanes[lane];
       final String label;
+      final bad = !mean && s.bad.contains(ch);
       if (mean) {
         label = 'Mean (${c.averaged.length} ch)';
       } else {
-        final bad = s.bad.contains(ch);
-        label =
-            '${bad ? '✕ ' : ''}${info.labels[ch]}'
-            '${refs.contains(ch) ? ' (ref)' : ''}';
+        label = '${info.labels[ch]}${refs.contains(ch) ? ' (ref)' : ''}';
       }
       final color = mean ? style.foreground : c.laneColor(ch, dark: style.dark);
       final tp = _text(label, color, size: 11);
       final y = geo.laneCentre(lane);
-      tp.paint(
-        canvas,
-        Offset(PlotGeometry.leftAxis - tp.width - 8, y - tp.height / 2),
-      );
+      final x = PlotGeometry.leftAxis - tp.width - 8;
+      tp.paint(canvas, Offset(x, y - tp.height / 2));
+      // Bad channels get a cross before the label, drawn rather than a
+      // glyph: the web's default font has no ✕.
+      if (bad) {
+        const r = 3.0;
+        final cx = x - r - 4;
+        cross.color = color;
+        canvas
+          ..drawLine(Offset(cx - r, y - r), Offset(cx + r, y + r), cross)
+          ..drawLine(Offset(cx - r, y + r), Offset(cx + r, y - r), cross);
+      }
       // Quality flag: a dot at the left edge.
       if (mean) continue;
       final flag = c.qualityOf(ch).flag;
@@ -474,6 +484,10 @@ class TracePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = style.lineWidth
       ..isAntiAlias = style.antialias;
+    if (e.markers) {
+      _drawMarkers(canvas, geo, lanes, e, i0, i1, t0, t1, paint);
+      return;
+    }
     final words = c.words();
     for (var lane = 0; lane < lanes.length; lane++) {
       final ch = lanes[lane];
@@ -513,6 +527,61 @@ class TracePainter extends CustomPainter {
             Offset(geo.x(w.t, t0, t1) + 2, centre - geo.unit * 0.5),
           );
         }
+      }
+    }
+  }
+
+  /// String samples (LSL markers): a tick across the lane at each, with its
+  /// text.
+  void _drawMarkers(
+    Canvas canvas,
+    PlotGeometry geo,
+    List<int> lanes,
+    EventSamples e,
+    int i0,
+    int i1,
+    double t0,
+    double t1,
+    Paint paint,
+  ) {
+    final times = e.times;
+    final text = e.text;
+    for (var lane = 0; lane < lanes.length; lane++) {
+      final ch = lanes[lane];
+      if (ch >= e.channels.length) continue;
+      final centre = geo.laneCentre(lane);
+      final half = geo.unit * eventHeight / 2;
+      paint.color = c.laneColor(ch, dark: style.dark);
+      final pts = Float32List((i1 - i0) * 4);
+      var len = 0;
+      for (var i = i0; i < i1; i++) {
+        if (times[i] < t0) continue;
+        final x = geo.x(times[i], t0, t1);
+        pts[len++] = x;
+        pts[len++] = centre - half;
+        pts[len++] = x;
+        pts[len++] = centre + half;
+      }
+      if (len > 0) {
+        canvas.drawRawPoints(
+          ui.PointMode.lines,
+          Float32List.sublistView(pts, 0, len),
+          paint,
+        );
+      }
+      if (text == null || ch >= text.length) continue;
+      // Labels only where there is room for them.
+      final labels = text[ch];
+      var shown = 0;
+      var nextX = double.negativeInfinity;
+      for (var i = i0; i < i1 && shown < 300; i++) {
+        if (times[i] < t0 || i >= labels.length || labels[i].isEmpty) continue;
+        final x = geo.x(times[i], t0, t1) + 2;
+        if (x < nextX) continue;
+        final tp = _text(labels[i], paint.color, size: 11);
+        tp.paint(canvas, Offset(x, centre - half));
+        nextX = x + tp.width + 4;
+        shown++;
       }
     }
   }

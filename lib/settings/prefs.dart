@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../display/manchester.dart';
+import '../lsl/lsl_types.dart';
 import '../model/groups.dart';
 import '../model/stream_info.dart';
 import '../model/view_settings.dart';
@@ -38,6 +39,9 @@ class Preferences extends ChangeNotifier {
 
   /// Channel labels decoded as Manchester triggers in new tabs.
   Set<String> manchesterLabels = {};
+
+  /// LSL settings (advanced; the defaults suit most uses).
+  LslOptions lsl = const LslOptions();
   List<String> recentFiles = [];
   String? lastDir;
   String? recordDir;
@@ -101,6 +105,11 @@ class Preferences extends ChangeNotifier {
         BoolSetting(key: 'preamble', defaultValue: true),
         StringListSetting(key: 'labels', defaultValue: const []),
       ],
+    ),
+    SettingsGroup(
+      key: 'lsl',
+      store: store,
+      items: [StringSetting(key: 'options', defaultValue: '{}')],
     ),
     SettingsGroup(
       key: 'files',
@@ -178,6 +187,11 @@ class Preferences extends ChangeNotifier {
       ),
     );
     read(() => manchesterLabels = s.getStringList('manchester.labels').toSet());
+    read(
+      () => lsl = LslOptions.fromJson(
+        jsonDecode(s.getString('lsl.options')) as Map<String, Object?>,
+      ),
+    );
     read(() => recentFiles = List.of(s.getStringList('files.recent')));
     read(() => lastDir = _nonEmpty(s.getString('files.last_dir')));
     read(() => recordDir = _nonEmpty(s.getString('files.record_dir')));
@@ -202,6 +216,7 @@ class Preferences extends ChangeNotifier {
       'manchester.order': manchester.order.name,
       'manchester.preamble': manchester.preamble,
       'manchester.labels': manchesterLabels.toList(),
+      'lsl.options': jsonEncode(lsl.toJson()),
       'files.recent': recentFiles,
       'files.last_dir': lastDir ?? '',
       'files.record_dir': recordDir ?? '',
