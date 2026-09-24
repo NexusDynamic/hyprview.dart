@@ -191,6 +191,12 @@ void main() {
     }
     expect(session.received, kept.length);
     expect(session.lostSampleCount, 10);
+    // What arrived: 190 samples over 1.99 s (10 lost).
+    expect(session.measuredRate, closeTo((kept.length - 1) / 1.99, 0.01));
+    // Metadata for the stream info dialog.
+    expect(session.inlet.stream.xml, contains('<name>hyprview_session_$id'));
+    expect(session.inlet.fullXml, contains('<desc'));
+    expect((await session.inlet.timeCorrection()).abs(), lessThan(0.01));
     // Both streams count time from when the first of them opened.
     final end = session.now;
     expect(markerSession.now, greaterThanOrEqualTo(end - 0.1));
