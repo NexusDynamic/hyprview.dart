@@ -1,5 +1,6 @@
 import 'package:signal_viewer/signal_viewer.dart';
 import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+import 'package:signal_viewer_xdf/signal_viewer_xdf.dart';
 
 import 'hyperscanner/hyperscanner_provider.dart';
 
@@ -14,13 +15,15 @@ const hyprviewConfig = ViewerConfig(
   setupMenu: 'Device',
 );
 
-/// What hyprview opens: the Hyperscanner (device and recordings) and LSL.
+/// What hyprview opens: the Hyperscanner (device and recordings), XDF
+/// recordings and LSL streams.
 List<SourceProvider> hyprviewProviders() => [
   HyperscannerProvider(),
+  XdfProvider(),
   LslProvider(),
 ];
 
-/// Opens the .hsd files given on the command line (desktop).
+/// Opens the recordings given on the command line (desktop).
 Future<void> main(List<String> args) => runSignalViewer(
   args,
   config: hyprviewConfig,
