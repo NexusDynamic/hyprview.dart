@@ -2,8 +2,20 @@
 
 Hyperscanner live stream and `.hsd` recording viewer for desktop (Linux,
 macOS, Windows), the web (Chrome, Edge) and mobile, with Lab Streaming Layer
-(LSL) support outside the web. It is a Flutter port of the PySide6
-`hyperscanner-viewer`.
+(LSL) support outside the web, and XDF recordings everywhere. It is a
+Flutter port of the PySide6 `hyperscanner-viewer`.
+
+hyprview is the Hyperscanner provider (`lib/hyperscanner/`) on top of the
+generic viewer from the [liblsl.dart](https://github.com/NexusDynamic/liblsl.dart)
+workspace, which the LSL Viewer app (`apps/lsl_viewer` there) shares:
+
+| Package | What |
+|---|---|
+| `signal_core` | pyramids, filters, chunked large-file engine |
+| `signal_viewer` | the UI: tabs, plots, panels, preferences, source providers |
+| `signal_viewer_lsl` | LSL streams, recording to XDF, replay, test outlets |
+| `signal_viewer_xdf`, `xdf` | XDF recordings (pyxdf-compatible) |
+| libhyperscanner | device protocol, `.hsd` files (uses `signal_core`) |
 
 ## Features
 
@@ -96,24 +108,25 @@ UI thread, which is much slower.
 
 ### LSL
 
-LSL uses [liblsl.dart](https://github.com/NexusDynamic/liblsl.dart), whose
-build hook compiles liblsl for the target (so desktop builds need a C++
-compiler, and the first build takes about a minute). Until its next pub
-release, `pubspec.yaml` points at a checkout of the
-`feature/coordinator-tests-and-ws` branch **next to this repository**,
-cloned with its submodules (pub does not fetch git submodules, which hold
-the liblsl sources):
+The viewer packages and liblsl.dart come from a checkout of the liblsl.dart
+workspace **next to this repository** (branch `feature/signal-core`, cloned
+with its submodules: pub does not fetch git submodules, which hold the
+liblsl sources), and libhyperscanner from a checkout next to it (branch
+`feature/signal-core`):
 
 ```sh
-git clone --recurse-submodules --branch feature/coordinator-tests-and-ws \
+git clone --recurse-submodules --branch feature/signal-core \
   https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
+git clone --branch feature/signal-core \
+  https://gitlab.au.dk/zeyus/libhyperscanner.dart.git ../libhyperscanner
 ```
 
-CI does the same. Only `lib/lsl/lsl_native.dart` imports liblsl, chosen by a
-conditional import (`dart.library.ffi`) in `lib/lsl/lsl.dart`; the web gets
-`lsl_stub.dart`, so the web build does not include it and hides the LSL
-controls. Tests that need LSL on loopback are tagged `lsl` (excluded in CI):
-`flutter test --tags lsl`.
+liblsl.dart's build hook compiles liblsl for the target (so desktop builds
+need a C++ compiler, and the first build takes about a minute). Only
+`signal_viewer_lsl`'s native backend imports liblsl, chosen by a
+conditional import (`dart.library.ffi`); the web gets a stub, so the web
+build does not include it and hides the LSL controls. Tests that need LSL
+on loopback are tagged `lsl` (excluded in CI): `flutter test --tags lsl`.
 
 Platforms: Android asks for local network permissions and takes a Wi-Fi
 multicast lock the first time LSL is used. macOS has the network client and
@@ -123,25 +136,15 @@ usage description, but multicast discovery also needs Apple's
 requested from Apple and is not in `ios/Runner`; without it only known
 peers work.
 
-`libhyperscanner` is pinned to a tag of its git repository. `usb_serial`
+`usb_serial`
 is overridden with a copy in `third_party/usb_serial` that has its Android
 build script updated for AGP 9, and `desktop_drop` with a copy in
 `third_party/desktop_drop` that fixes dropping files from e.g. Dolphin on
 Linux (see `HYPRVIEW_PATCH.md` in each).
 
-To work against a local libhyperscanner checkout, create
-`pubspec_overrides.yaml` (gitignored). It replaces the whole
-`dependency_overrides` section, so repeat `desktop_drop` and `usb_serial`:
-
-```yaml
-dependency_overrides:
-  desktop_drop:
-    path: third_party/desktop_drop
-  libhyperscanner:
-    path: ../libhyperscanner
-  usb_serial:
-    path: third_party/usb_serial
-```
+The workspace packages the viewer packages depend on by version
+(`liblsl`, `signal_core`, `signal_viewer`, `xdf`) are path overrides in
+`pubspec.yaml`.
 
 ## Releases
 
@@ -195,12 +198,11 @@ GITLAB_TOKEN=glpat-… tool/attach_release_asset.sh v0.3.0 hyprview-0.3.0-macos.
 ### Layout
 
 ```
-lib/model/      stream description, port grouping, view settings
-lib/display/    1-2-5 scales, power (Welch), Manchester decoding, colours
-lib/sources/    data behind a tab: recordings (HsdFile), live devices, LSL
-                streams; LSL outlets (device, replay)
-lib/lsl/        LSL facade: native backend (liblsl.dart) and web stub
-lib/platform/   file picking, drag and drop, serial ports, recording sinks
-lib/settings/   preferences (easy_shared_preferences)
-lib/ui/         main window, per-tab controller, plot, overview, panel
+lib/main.dart          the app: its name and providers (runSignalViewer)
+lib/hyperscanner/      HyperscannerProvider: .hsd files (HsdFile), the
+                       device over serial, recording, port streams, LSL
+                       outlets (publish the device, replay a recording)
 ```
+
+Everything else (tabs, plots, panels, dialogs, preferences, LSL, XDF) is in
+the liblsl.dart workspace packages above.

@@ -39,8 +39,6 @@ flutter:
   assets:
     - assets/icon/icon.png
 
-# To develop against a local libhyperscanner, see pubspec_overrides.yaml in
-# the README.
 dependency_overrides:
   # Workspace packages of ../liblsl.dart, which the packages above depend
   # on by version. liblsl must be a path (with its submodules cloned): pub
