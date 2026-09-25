@@ -45,6 +45,8 @@ dependency_overrides:
   # on by version. liblsl must be a path (with its submodules cloned): pub
   # does not fetch git submodules, which hold the liblsl sources. See "LSL"
   # in README.md.
+  serial_transport:
+    path: ../liblsl.dart/packages/serial_transport
   liblsl:
     path: ../liblsl.dart/packages/liblsl
   lsl_tools:
