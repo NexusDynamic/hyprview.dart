@@ -28,7 +28,7 @@ class _AndroidUsbSerialProvider implements SerialPortProvider {
           description: d.productName ?? d.deviceName,
           vendorId: d.vid,
           productId: d.pid,
-          isHyperscanner: (d.productName ?? '').toLowerCase() == 'hyperscanner',
+          product: d.productName,
           handle: d,
         ),
     ];
@@ -37,10 +37,11 @@ class _AndroidUsbSerialProvider implements SerialPortProvider {
   @override
   Future<SerialPortInfo?> requestPort({
     List<SerialPortFilter> filters = const [],
+    bool Function(SerialPortInfo port)? where,
   }) async {
     final ports = await listPorts();
     for (final p in ports) {
-      if (p.isHyperscanner == true) return p;
+      if (where == null || where(p)) return p;
     }
     return ports.isEmpty ? null : ports.first;
   }
