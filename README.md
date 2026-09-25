@@ -113,14 +113,11 @@ UI thread, which is much slower.
 The viewer packages and liblsl.dart come from a checkout of the liblsl.dart
 workspace **next to this repository** (branch `feature/signal-core`, cloned
 with its submodules: pub does not fetch git submodules, which hold the
-liblsl sources), and libhyperscanner from a checkout next to it (branch
-`feature/signal-core`):
+liblsl sources):
 
 ```sh
-git clone --recurse-submodules --branch feature/signal-core \
+git clone --recurse-submodules \
   https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
-git clone --branch feature/signal-core \
-  https://gitlab.au.dk/zeyus/libhyperscanner.dart.git ../libhyperscanner
 ```
 
 liblsl.dart's build hook compiles liblsl for the target (so desktop builds
