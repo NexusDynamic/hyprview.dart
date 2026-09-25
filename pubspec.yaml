@@ -46,6 +46,8 @@ dependency_overrides:
   # in README.md.
   liblsl:
     path: ../liblsl.dart/packages/liblsl
+  lsl_tools:
+    path: ../liblsl.dart/packages/lsl_tools
   signal_core:
     path: ../liblsl.dart/packages/signal_core
   signal_viewer:
