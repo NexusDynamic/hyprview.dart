@@ -24,7 +24,7 @@ variables:
   WEB_BASE_HREF: /hyprview/
   # liblsl.dart branch, cloned next to the project (pubspec.yaml's path
   # dependency) with its submodules, which hold the liblsl sources.
-  LIBLSL_DART_REF: feature/coordinator-tests-and-ws
+  LIBLSL_TAG: liblsl-v1.0.0
 
 .release_tag: &release_tag
   if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
@@ -46,9 +46,14 @@ variables:
     - flutter --version
     - flutter config --no-analytics --enable-linux-desktop --enable-web >/dev/null
     - |
-      if [ ! -d ../liblsl.dart ]; then
-        git clone --quiet --depth 1 --recurse-submodules --shallow-submodules \
-          --branch "$LIBLSL_DART_REF" https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
+      if [ ! -d "../liblsl.dart" ]; then
+        git clone --depth 1 --recurse-submodules --branch $LIBLSL_TAG https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
+      else
+        cd ../liblsl.dart
+        git fetch --tags --depth 1 origin $LIBLSL_TAG
+        git checkout $LIBLSL_TAG
+        git submodule update --init --recursive
+        cd $CI_PROJECT_DIR
       fi
     - flutter pub get
     - VERSION=${CI_COMMIT_TAG#v}

@@ -10,18 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/lsl/lsl.dart';
-import 'package:hyprview/model/groups.dart';
-import 'package:hyprview/model/stream_info.dart';
-import 'package:hyprview/model/view_settings.dart';
-import 'package:hyprview/platform/files.dart';
-import 'package:hyprview/settings/prefs.dart';
-import 'package:hyprview/ui/app_state.dart';
-import 'package:hyprview/ui/dialogs/dialogs.dart';
-import 'package:hyprview/ui/plot/stream_plot.dart';
-import 'package:hyprview/ui/plot/trace_painter.dart';
-import 'package:hyprview/ui/main_window.dart';
-import 'package:hyprview/ui/panel/controls_panel.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+import 'package:hyprview/main.dart';
+import 'package:signal_viewer/signal_viewer.dart';
+import 'package:hyprview/hyperscanner/file_session.dart';
 
 /// Real fonts, so screenshots are readable.
 Future<void> _loadFonts() async {
@@ -91,7 +83,11 @@ Future<AppState> _app(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final prefs = Preferences();
-  final state = AppState(prefs);
+  final state = AppState(
+    prefs,
+    providers: hyprviewProviders(),
+    config: hyprviewConfig,
+  );
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('app'),
@@ -156,7 +152,7 @@ void main() {
     await _settle(tester, () => true);
     await _screenshot(tester, 'small_events');
     await tester.runAsync(() async {
-      for (final f in [...state.files]) {
+      for (final f in [...state.sessions.whereType<FileSession>()]) {
         await f.close();
       }
     });
@@ -164,7 +160,7 @@ void main() {
 
   Future<void> closeFiles(WidgetTester tester, AppState state) =>
       tester.runAsync(() async {
-        for (final f in [...state.files]) {
+        for (final f in [...state.sessions.whereType<FileSession>()]) {
           await f.close();
         }
       });
@@ -256,11 +252,13 @@ void main() {
     expect(c.info.labels[i], 'Cz');
     expect(c.info.renamed(i), isTrue);
     expect(c.settings.bad, {i}); // matched by channel, not by name
-    expect(state.prefs.ports[ref.port]!.names, {ref.channel: 'Cz'});
+    expect(state.prefs.sources['hs:${ref.stream}']!.names, {ref.channel: 'Cz'});
 
     // Port setup for other ports keeps this one's names.
-    state.setPortAssignments({99: const PortAssignment('X', Kind.other)});
-    expect(state.prefs.ports[ref.port]!.names, {ref.channel: 'Cz'});
+    state.setSourceAssignments({
+      'hs:99': const SourceAssignment('X', Kind.other),
+    });
+    expect(state.prefs.sources['hs:${ref.stream}']!.names, {ref.channel: 'Cz'});
     await _settle(tester, () => state.currentTab!.controller.settled);
     await closeFiles(tester, state);
   });
@@ -304,8 +302,8 @@ void main() {
     await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
 
-    showPortSetup(tester.element(find.byType(MainWindow)), [
-      for (final f in state.files) ...f.ports,
+    showSourceSetup(tester.element(find.byType(MainWindow)), [
+      for (final f in state.sessions.whereType<FileSession>()) ...f.streams,
     ], const {});
     await tester.pumpAndSettle();
     await _screenshot(tester, 'narrow_ports');
@@ -314,12 +312,88 @@ void main() {
     await closeFiles(tester, state);
   });
 
+  testWidgets('tabs shown below share the time axis', (tester) async {
+    final state = await _app(tester, ['test/fixtures/small.hsd']);
+    await _settle(
+      tester,
+      () =>
+          state.tabs.length == 3 &&
+          state.sessions.whereType<FileSession>().single.index.complete &&
+          state.currentTab!.controller.settled,
+    );
+    final eeg = state.tabs[0], imu = state.tabs[1], events = state.tabs[2];
+    state.current = 0;
+    state.showBelow(eeg, [imu, events]);
+    await _settle(tester, () => imu.controller.data != null);
+    expect(imu.controller.active, isTrue);
+    expect(find.text(imu.title), findsWidgets);
+    await _screenshot(tester, 'small_linked');
+
+    eeg.controller.setWindow(2);
+    eeg.controller.scrollTo(3);
+    expect(imu.controller.windowS, 2);
+    expect(imu.controller.t0, 3);
+    expect(events.controller.t0, 3);
+    // Scrolling a tab below moves them all.
+    imu.controller.scrollBy(0.5);
+    expect(eeg.controller.t0, 4);
+    expect(events.controller.t0, 4);
+
+    // Closing a tab shown below takes it out.
+    await tester.runAsync(() => state.closeTab(state.tabs.indexOf(events)));
+    expect(eeg.below, [imu]);
+    state.showBelow(eeg, const []);
+    expect(imu.controller.link, isNull);
+    eeg.controller.scrollTo(1);
+    expect(imu.controller.t0, 4);
+    await tester.pump(const Duration(seconds: 1));
+    await closeFiles(tester, state);
+  });
+
+  testWidgets('spectrogram and XY views', (tester) async {
+    final state = await _app(tester, ['test/fixtures/small.hsd']);
+    await _settle(
+      tester,
+      () =>
+          state.tabs.length == 3 &&
+          state.sessions.whereType<FileSession>().single.index.complete &&
+          state.currentTab!.controller.settled,
+    );
+    final eeg = state.tabs[0].controller, imu = state.tabs[1].controller;
+    expect(eeg.views, [PlotView.traces, PlotView.spectrogram, PlotView.xy]);
+    expect(state.tabs[2].controller.views, [PlotView.traces]);
+    eeg.setView(PlotView.spectrogram, channel: 2);
+    await tester.pump();
+    expect(find.byType(SpectrogramView), findsOneWidget);
+    expect(find.text('Channel: ch3'), findsOneWidget);
+    await _settle(tester, () => false, timeout: const Duration(seconds: 1));
+    await _screenshot(tester, 'small_spectrogram');
+
+    state.current = 1;
+    await tester.pump();
+    // IMU channels are labelled x, y, z: XY starts on the first x and y.
+    expect(imu.xChannel, 0);
+    expect(imu.yChannel, 1);
+    imu.setView(PlotView.xy);
+    await tester.pump();
+    expect(find.byType(XyView), findsOneWidget);
+    await _settle(tester, () => false, timeout: const Duration(seconds: 1));
+    await _screenshot(tester, 'small_xy');
+    imu.setView(PlotView.traces);
+    await tester.pump();
+    expect(find.byType(XyView), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    await closeFiles(tester, state);
+  });
+
   final big = Platform.environment['BIG_HSD'];
   testWidgets('a large recording', (tester) async {
     final state = await _app(tester, [big!]);
     await _settle(
       tester,
-      () => state.files.isNotEmpty && state.files.first.index.complete,
+      () =>
+          state.sessions.whereType<FileSession>().isNotEmpty &&
+          state.sessions.whereType<FileSession>().first.index.complete,
       timeout: const Duration(minutes: 2),
     );
     final c = state.currentTab!.controller;
@@ -354,7 +428,7 @@ void main() {
     );
     await _screenshot(tester, 'big_power');
     await tester.runAsync(() async {
-      for (final f in [...state.files]) {
+      for (final f in [...state.sessions.whereType<FileSession>()]) {
         await f.close();
       }
     });
@@ -389,16 +463,16 @@ void main() {
     await _settle(tester, () => true);
 
     await tester.runAsync(() async {
-      for (final f in [...state.files]) {
+      for (final f in [...state.sessions.whereType<FileSession>()]) {
         await f.close();
       }
-      state.stopDiscovery();
+      state.provider<LslProvider>().stopDiscovery();
     });
   }, tags: ['lsl']);
 
   testWidgets('LSL settings fit a phone', (tester) async {
     final state = await _app(tester, const [], size: const Size(390, 844));
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
     await _settle(tester, () => true);
     expect(find.text('LSL settings…'), findsOneWidget);
     await tester.ensureVisible(find.text('LSL settings…'));
@@ -407,7 +481,7 @@ void main() {
     await _settle(tester, () => true);
     expect(find.text('LSL settings'), findsOneWidget);
     await _screenshot(tester, 'lsl_settings_phone');
-    expect(state.lslSupported, isTrue);
+    expect(state.provider<LslProvider>().supported, isTrue);
   }, tags: ['lsl']);
 
   testWidgets('LSL streams open as live tabs, markers with their text', (
@@ -454,7 +528,7 @@ void main() {
       }
       found.sort((a, b) => a.name.compareTo(b.name));
       for (final s in found) {
-        await state.connectLsl(s);
+        await state.provider<LslProvider>().connect(s);
       }
       await Future<void>.delayed(const Duration(milliseconds: 500));
       // 4 s of 10 Hz, stamped as if it just happened, and three markers.

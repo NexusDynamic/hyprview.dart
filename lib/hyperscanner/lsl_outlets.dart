@@ -3,12 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
+import 'package:signal_viewer/signal_viewer.dart';
 
-import '../display/manchester.dart';
-import '../lsl/lsl.dart';
-import '../model/stream_info.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+
 import 'file_session.dart';
 import 'live_session.dart';
+import 'port_stream.dart';
 
 /// LSL stream types of the display kinds (as the Python viewer).
 const lslTypes = {
@@ -206,7 +207,7 @@ class DeviceOutlets {
     final device = live.config.device.deviceNumber;
     try {
       for (final p in live.config.enabledPorts) {
-        final port = StreamInfo.port(live.config, p.portIdx);
+        final port = portStream(live.config, p.portIdx);
         o._ports[p.portIdx] = _Batched(
           await lsl.createOutlet(portOutletSpec(port, device), options),
         );
@@ -252,7 +253,7 @@ class DeviceOutlets {
 
   void _openPort(SampleBlock b) {
     _ports[b.portIdx] = null; // while it is created
-    final port = StreamInfo.port(
+    final port = portStream(
       live.config,
       b.portIdx,
       channelCount: b.channelCount,
@@ -286,7 +287,7 @@ class DeviceOutlets {
       if (!live.config.enabledPorts.any((p) => p.portIdx == ref.port)) {
         continue;
       }
-      final port = StreamInfo.port(live.config, ref.port);
+      final port = portStream(live.config, ref.port);
       if (ref.channel >= port.channelCount) continue;
       _markers[ref] = null;
       final settings = want.settings;
@@ -512,7 +513,7 @@ class RecordingReplay extends ChangeNotifier {
     final regular = <_ReplayPort>[];
     final events = <_ReplayEvents>[];
     try {
-      for (final port in file.ports) {
+      for (final port in file.streams) {
         final out = await lsl.createOutlet(
           portOutletSpec(
             port,

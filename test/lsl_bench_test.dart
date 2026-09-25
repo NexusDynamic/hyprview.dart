@@ -5,8 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/lsl/lsl.dart';
-import 'package:hyprview/sources/lsl_session.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
 
 /// User + system CPU seconds of this process (Linux).
 double _cpu() {

@@ -1,35 +1,29 @@
 name: hyprview
 description: "Hyperscanner live stream and HSD viewer"
 publish_to: 'none'
-version: 0.5.1+0
+version: 0.6.0+0
 
 environment:
   sdk: ^3.13.2
 
 dependencies:
-  desktop_drop: ^0.8.4
-  easy_shared_preferences: ^1.1.2
-  fftea: ^1.5.0+1
-  file_picker: ^13.1.0
   flutter:
     sdk: flutter
-  flutter_multicast_lock: ^1.2.1
   libhyperscanner:
-    git:
-      url: https://gitlab.au.dk/zeyus/libhyperscanner.dart.git
-      ref: v0.4.1
-  # LSL (desktop and mobile only; never imported on the web, see
-  # lib/lsl/lsl.dart). Until the next pub release this is a checkout of the
-  # feature/coordinator-tests-and-ws branch next to this repository, cloned
-  # with its submodules (pub does not fetch git submodules, which hold the
-  # liblsl sources). See "LSL" in README.md.
-  liblsl:
-    path: ../liblsl.dart/packages/liblsl
-  package_info_plus: ^10.2.1
-  path_provider: ^2.1.6
-  permission_handler: ^13.0.1
-  usb_serial: ^0.5.2
-  web: ^1.1.1
+      git:
+        url: https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart.git
+        ref: v0.6.0
+  # The viewer and its LSL provider, from the liblsl.dart workspace next to
+  # this repository (branch feature/signal-core). LSL is never imported on
+  # the web (see signal_viewer_lsl).
+  signal_viewer:
+    path: ../liblsl.dart/packages/signal_viewer
+  signal_viewer_lsl:
+    path: ../liblsl.dart/packages/signal_viewer_lsl
+  signal_viewer_serial:
+    path: ../liblsl.dart/packages/signal_viewer_serial
+  signal_viewer_xdf:
+    path: ../liblsl.dart/packages/signal_viewer_xdf
 
 dev_dependencies:
   flutter_test:
@@ -39,15 +33,24 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
   shared_preferences: ^2.5.5
+  xdf: ^0.1.0
 
 flutter:
   uses-material-design: true
   assets:
     - assets/icon/icon.png
 
-# To develop against a local libhyperscanner, see pubspec_overrides.yaml in
-# the README.
 dependency_overrides:
+  # Workspace packages of ../liblsl.dart, which the packages above depend
+  # on by version. liblsl must be a path (with its submodules cloned): pub
+  # does not fetch git submodules, which hold the liblsl sources. See "LSL"
+  # in README.md.
+  lsl_tools:
+    path: ../liblsl.dart/packages/lsl_tools
+  openbci_cyton:
+    path: ../liblsl.dart/packages/openbci_cyton
+  signal_viewer:
+    path: ../liblsl.dart/packages/signal_viewer
   # desktop_drop 0.8.4 prefers the portal transfer key on Linux, which
   # loses drops from e.g. Dolphin; patched copy.
   desktop_drop:

@@ -2,16 +2,18 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hyprview/display/manchester.dart';
-import 'package:hyprview/lsl/lsl.dart';
-import 'package:hyprview/sources/file_session.dart';
-import 'package:hyprview/sources/live_session.dart';
-import 'package:hyprview/sources/lsl_outlets.dart';
-import 'package:hyprview/sources/lsl_session.dart';
+import 'package:signal_viewer/signal_viewer.dart';
+import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+import 'package:hyprview/hyperscanner/file_session.dart';
+import 'package:hyprview/hyperscanner/live_session.dart';
+import 'package:hyprview/hyperscanner/lsl_outlets.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
+import 'package:signal_viewer_xdf/signal_viewer_xdf.dart';
+import 'package:xdf/xdf.dart';
 
 import 'support/fake_device.dart';
 
@@ -47,6 +49,15 @@ Future<List<LslChunk>> _pullN(LslInlet inlet, int n) async {
     }
   }
   return chunks;
+}
+
+/// Collects written bytes.
+class _Bytes implements Sink<List<int>> {
+  final builder = BytesBuilder();
+  @override
+  void add(List<int> data) => builder.add(data);
+  @override
+  void close() {}
 }
 
 void main() {
@@ -192,6 +203,16 @@ void main() {
     }
     expect(session.received, kept.length);
     expect(session.lostSampleCount, 10);
+    // What arrived: 190 samples over 1.99 s (10 lost).
+    expect(session.measuredRate, closeTo((kept.length - 1) / 1.99, 0.01));
+    // Timing diagnostics: the gap is the largest interval.
+    expect(session.largestInterval, closeTo(0.11, 1e-6));
+    expect(session.backwards, 0);
+    expect(session.intervalStd, greaterThan(0));
+    // Metadata for the stream info dialog.
+    expect(session.inlet.stream.xml, contains('<name>hyprview_session_$id'));
+    expect(session.inlet.fullXml, contains('<desc'));
+    expect((await session.inlet.timeCorrection()).abs(), lessThan(0.01));
     // Both streams count time from when the first of them opened.
     final end = session.now;
     expect(markerSession.now, greaterThanOrEqualTo(end - 0.1));
@@ -305,7 +326,7 @@ void main() {
     while (!file.index.complete) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
-    final eeg = file.ports.firstWhere((p) => !p.irregular);
+    final eeg = file.streams.firstWhere((p) => !p.irregular);
     final p = eeg.channels.first.port;
     final n = file.index.config.device.deviceNumber;
     final replay = await RecordingReplay.start(
@@ -353,4 +374,521 @@ void main() {
     await file.close();
     discovery.close();
   });
+
+  test('streams are recorded to XDF, like LabRecorder', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final eeg = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'hyprview_rec_$id',
+        type: 'EEG',
+        channelCount: 2,
+        rate: 100,
+        sourceId: 'rec_$id',
+        channels: const [
+          LslChannel('Cz', unit: 'microvolts'),
+          LslChannel('Pz', unit: 'microvolts'),
+        ],
+      ),
+      const LslOutletOptions(),
+    );
+    final markers = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'hyprview_rec_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        rate: 0,
+        format: LslFormat.string,
+        sourceId: 'rec_markers_$id',
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    final out = _Bytes();
+    final recorder = await LslRecorder.start(
+      [
+        await _find(discovery, 'hyprview_rec_$id'),
+        await _find(discovery, 'hyprview_rec_markers_$id'),
+      ],
+      out,
+      offsetInterval: const Duration(milliseconds: 300),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final t = lsl.clock();
+    await eeg.push(
+      Float32List.fromList([
+        for (var i = 0; i < 150; i++) ...[i.toDouble(), -i.toDouble()],
+      ]),
+      Float64List.fromList([for (var i = 0; i < 150; i++) t + i / 100]),
+    );
+    await markers.pushStrings(['start', 'stop'], [t, t + 1.49]);
+    for (var i = 0; i < 100 && recorder.sampleCount < 152; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await recorder.stop();
+    await eeg.close();
+    await markers.close();
+    discovery.close();
+
+    final rec = loadXdf(out.builder.takeBytes());
+    expect(rec.header!.getElement('datetime'), isNotNull);
+    final s = rec.stream('hyprview_rec_$id')!;
+    expect(s.length, 150);
+    expect(s.info.type, 'EEG');
+    expect(s.info.label(0), 'Cz');
+    expect(s.info.unit(1), 'microvolts');
+    expect(s.info.sourceId, 'rec_$id');
+    expect(s.channels[0][149], 149);
+    expect(s.channels[1][10], -10);
+    expect(s.footer!.sampleCount, 150);
+    expect(s.clockTimes.length, greaterThanOrEqualTo(2));
+    // Same computer: the offsets are ~0, so the time stamps stay put.
+    expect(s.timestamps.first, closeTo(t, 0.01));
+    expect(s.effectiveRate, closeTo(100, 0.01));
+    final m = rec.stream('hyprview_rec_markers_$id')!;
+    expect(m.strings.map((x) => x.single), ['start', 'stop']);
+    expect(m.timestamps.last - m.timestamps.first, closeTo(1.49, 1e-3));
+  });
+
+  test('an XDF recording is replayed over LSL', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final out = _Bytes();
+    final w = XdfWriter(out);
+    w.addStream(
+      1,
+      XdfStreamInfo(
+        name: 'xdf_replay_$id',
+        type: 'EEG',
+        channelCount: 2,
+        nominalRate: 100,
+        channels: const [
+          XdfChannel(label: 'C3'),
+          XdfChannel(label: 'C4'),
+        ],
+      ),
+    );
+    w.addStream(
+      2,
+      XdfStreamInfo(
+        name: 'xdf_replay_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        format: XdfFormat.string,
+      ),
+    );
+    w.writeSamples(
+      1,
+      [for (var i = 0; i < 150; i++) 500 + i / 100],
+      [
+        for (var i = 0; i < 150; i++) ...[i.toDouble(), 1000 - i.toDouble()],
+      ],
+    );
+    w.writeStrings(2, [500.2, 501.0], ['a', 'b']);
+    await w.close();
+    final session = await XdfSession.open(
+      'r.xdf',
+      ByteSourceSpec.bytes(out.builder.takeBytes()),
+    );
+    await session.file.indexed;
+
+    final replay = await LslReplay.start(session);
+    expect(replay.streamCount, 2);
+    final discovery = lsl.discover();
+    // No dejittering, so time stamps are as sent.
+    const options = LslInletOptions(dejitter: false);
+    final eeg = await LslSession.open(
+      await _find(discovery, 'xdf_replay_$id'),
+      options,
+    );
+    final markers = await LslSession.open(
+      await _find(discovery, 'xdf_replay_markers_$id'),
+      options,
+    );
+    expect(eeg.info.type, 'EEG');
+    expect(eeg.info.labels, ['C3', 'C4']);
+    expect(markers.info.irregular, isTrue);
+    for (var i = 0; i < 200 && !replay.finished; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(replay.finished, isTrue);
+    // The inlet may connect after the first samples went out.
+    expect(eeg.received, greaterThan(100));
+    final source = LiveStreamSource(eeg, eeg.info);
+    final win = (await source.read(0, eeg.now, DerivedSpec.none))!;
+    final last = win.channels[0].lastWhere((v) => !v.isNaN);
+    expect(last, 149);
+    expect(win.channels[1].lastWhere((v) => !v.isNaN), 1000 - 149);
+    final e = LiveStreamSource(markers, markers.info).events();
+    expect(e.text![0].last, 'b');
+
+    await replay.close();
+    await eeg.close();
+    await markers.close();
+    await session.close();
+    discovery.close();
+  });
+
+  test('test outlets: a generated signal and sent markers', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final g = await LslSignalGenerator.start(
+      name: 'gen_$id',
+      channels: 3,
+      rate: 200,
+      frequency: 5,
+      noise: 0,
+    );
+    final m = await LslMarkerSender.start(name: 'markers_$id');
+    final discovery = lsl.discover();
+    const options = LslInletOptions(dejitter: false);
+    final signal = await LslSession.open(
+      await _find(discovery, 'gen_$id'),
+      options,
+    );
+    final marks = await LslSession.open(
+      await _find(discovery, 'markers_$id'),
+      options,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await m.send('hello');
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(signal.info.channelCount, 3);
+    expect(signal.received, greaterThan(150));
+    expect(signal.measuredRate, closeTo(200, 1));
+    final w = (await LiveStreamSource(
+      signal,
+      signal.info,
+    ).read(signal.now - 1, signal.now, DerivedSpec.none))!;
+    final ch0 = w.channels[0].where((v) => !v.isNaN);
+    expect(ch0.reduce(math.max), closeTo(50, 1));
+    expect(LiveStreamSource(marks, marks.info).events().text![0], ['hello']);
+    await signal.close();
+    await marks.close();
+    await g.close();
+    await m.close();
+    discovery.close();
+  });
+
+  test(
+    'a stream is forwarded: renamed, some channels, re-referenced',
+    () async {
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final src = await lsl.createOutlet(
+        LslOutletSpec(
+          name: 'fwd_src_$id',
+          type: 'EEG',
+          channelCount: 3,
+          rate: 100,
+          sourceId: 'fwd_src_$id',
+          channels: const [LslChannel('A'), LslChannel('B'), LslChannel('C')],
+        ),
+        const LslOutletOptions(),
+      );
+      final discovery = lsl.discover();
+      const options = LslInletOptions(dejitter: false);
+      final session = await LslSession.open(
+        await _find(discovery, 'fwd_src_$id'),
+        options,
+      );
+      final plain = await LslForward.start(
+        session,
+        name: 'fwd_plain_$id',
+        channels: [2, 0],
+      );
+      final avg = await LslForward.start(
+        session,
+        name: 'fwd_avg_$id',
+        derived: const DerivedSpec(averageReference: true),
+      );
+      final a = await LslSession.open(
+        await _find(discovery, 'fwd_plain_$id'),
+        options,
+      );
+      final b = await LslSession.open(
+        await _find(discovery, 'fwd_avg_$id'),
+        options,
+      );
+      expect(a.info.labels, ['C', 'A']);
+      expect(b.info.labels, ['A', 'B', 'C']);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      final t = lsl.clock();
+      await src.push(
+        Float32List.fromList([
+          for (var i = 0; i < 50; i++) ...[1.0 * i, 10.0 + i, 100.0 + i],
+        ]),
+        Float64List.fromList([for (var i = 0; i < 50; i++) t + i / 100]),
+      );
+      for (var k = 0; k < 100 && (a.received < 50 || b.received < 50); k++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(plain.sent, 50);
+      final wa = (await LiveStreamSource(
+        a,
+        a.info,
+      ).read(a.now - 0.5, a.now, DerivedSpec.none))!;
+      final last = wa.channels[0].lastIndexWhere((v) => !v.isNaN);
+      expect(wa.channels[0][last], 149); // C
+      expect(wa.channels[1][last], 49); // A
+      final wb = (await LiveStreamSource(
+        b,
+        b.info,
+      ).read(b.now - 0.5, b.now, DerivedSpec.none))!;
+      final lb = wb.channels[0].lastIndexWhere((v) => !v.isNaN);
+      // Mean of 49, 59, 149 is 85.67.
+      expect(wb.channels[0][lb], closeTo(49 - 85.6667, 1e-3));
+      expect(wb.channels[2][lb], closeTo(149 - 85.6667, 1e-3));
+      // Same time stamps as the source.
+      expect(a.measuredRate, closeTo(100, 0.1));
+      for (final x in [a, b, session]) {
+        await x.close();
+      }
+      await plain.close();
+      await avg.close();
+      await src.close();
+      discovery.close();
+    },
+  );
+
+  test('streams cross an LSL bridge over a WebSocket', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final eeg = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'bridge_src_$id',
+        type: 'EEG',
+        channelCount: 2,
+        rate: 100,
+        sourceId: 'bridge_src_$id',
+        channels: const [LslChannel('Fz'), LslChannel('Cz')],
+      ),
+      const LslOutletOptions(),
+    );
+    final markers = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'bridge_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        rate: 0,
+        format: LslFormat.string,
+        sourceId: 'bridge_markers_$id',
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    final server = await LslBridgeServer.start(
+      [
+        await _find(discovery, 'bridge_src_$id'),
+        await _find(discovery, 'bridge_markers_$id'),
+      ],
+      port: 0,
+      token: 'secret',
+    );
+    final url = Uri.parse('ws://127.0.0.1:${server.port}');
+    await expectLater(
+      LslBridgeClient.connect(url, token: 'wrong'),
+      throwsA(anything),
+    );
+    final client = await LslBridgeClient.connect(url, token: 'secret');
+    if (client.streams.isEmpty) await client.onStreams.first;
+    expect(client.streams.map((s) => s.description.name), [
+      'bridge_src_$id',
+      'bridge_markers_$id',
+    ]);
+    const options = LslInletOptions(dejitter: false);
+    final a = LslSession.fromInlet(client.open(client.streams[0]), options);
+    final b = LslSession.fromInlet(client.open(client.streams[1]), options);
+    expect(a.info.labels, ['Fz', 'Cz']);
+    expect(a.info.rate, 100);
+    expect(a.inlet.stream.hostname, contains('via 127.0.0.1'));
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final t = lsl.clock();
+    await eeg.push(
+      Float32List.fromList([
+        for (var i = 0; i < 100; i++) ...[i.toDouble(), -i.toDouble()],
+      ]),
+      Float64List.fromList([for (var i = 0; i < 100; i++) t + i / 100]),
+    );
+    await markers.pushStrings(['bridged'], [t + 0.5]);
+    for (var k = 0; k < 150 && (a.received < 100 || b.received < 1); k++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(a.received, 100);
+    expect(server.sent, greaterThanOrEqualTo(101));
+    // Same computer: the clock offset is about 0.
+    // but rounding errors, and slow CI might add some latency
+    // if this fails a lot this might need to be raised
+    // but it passes locally
+    expect(client.offset.abs(), lessThan(0.05));
+    final w = (await LiveStreamSource(
+      a,
+      a.info,
+    ).read(a.now - 1.1, a.now, DerivedSpec.none))!;
+    final last = w.channels[0].lastIndexWhere((v) => !v.isNaN);
+    expect(w.channels[0][last], 99);
+    expect(w.channels[1][last], -99);
+    expect(a.measuredRate, closeTo(100, 0.5));
+    final e = LiveStreamSource(b, b.info).events();
+    expect(e.text![0], ['bridged']);
+    await a.close();
+    await b.close();
+    await client.close();
+    await server.close();
+    await eeg.close();
+    await markers.close();
+    discovery.close();
+  });
+
+  test(
+    'a merged group of a device\'s ports is forwarded as one outlet',
+    () async {
+      FakePort port(int idx) => FakePort(idx, 'eeg', 500, [
+        for (var c = 1; c <= 4; c++) FakeChannel('ch$c', 24, oneLsb: 1),
+      ]);
+      final p0 = port(0), p1 = port(1);
+      final device = FakeHyperscanner(ports: [p0, p1]);
+      final live = await LiveSession.connect(device, 'fake');
+      // A little data so both ports are known.
+      final warm = BytesBuilder();
+      for (var j = 0; j < 50; j++) {
+        warm.add(p0.encode(j, [j, j, j, j]));
+        warm.add(p1.encode(j, [j, j, j, j]));
+      }
+      device.send(warm.takeBytes());
+      for (var i = 0; i < 100 && live.streams.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      // Both EEG ports in one tab of 8 channels.
+      final group = buildGroups(live.streams, const {}, noun: 'ports').single;
+      expect(group.info.channelCount, 8);
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final forward = await LslSourceForward.start(
+        live,
+        group.info,
+        name: 'merged_$id',
+      );
+      final discovery = lsl.discover();
+      final inlet = await lsl.openInlet(
+        await _find(discovery, 'merged_$id'),
+        const LslInletOptions(dejitter: false),
+      );
+      expect(inlet.stream.channelCount, 8);
+      expect(inlet.stream.rate, 500);
+      expect(inlet.channels.map((c) => c.label), [
+        for (final p in ['P0', 'P1'])
+          for (var c = 1; c <= 4; c++) '$p:ch$c',
+      ]);
+      await inlet.pull(1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      // 1 s more: port 0 counts up, port 1 counts down.
+      final bytes = BytesBuilder();
+      for (var j = 50; j < 550; j++) {
+        bytes.add(p0.encode(j, [j, j + 1, j + 2, j + 3]));
+        bytes.add(p1.encode(j, [-j, -j - 1, -j - 2, -j - 3]));
+      }
+      device.send(bytes.takeBytes());
+      final chunks = await _pullN(inlet, 400);
+      final values = [for (final c in chunks) ...c.values!];
+      final times = [for (final c in chunks) ...c.times];
+      final m = times.length;
+      expect(m, greaterThanOrEqualTo(400));
+      // Every sample has all 8 channels of the same instant.
+      for (var i = 0; i < m; i++) {
+        final j = values[i * 8];
+        expect(values.sublist(i * 8, i * 8 + 8), [
+          j,
+          j + 1,
+          j + 2,
+          j + 3,
+          -j,
+          -j - 1,
+          -j - 2,
+          -j - 3,
+        ]);
+      }
+      for (var i = 1; i < m; i++) {
+        expect(times[i] - times[i - 1], closeTo(1 / 500, 1e-6));
+      }
+      expect(forward.sent, greaterThanOrEqualTo(m));
+      await inlet.close();
+      discovery.close();
+      await forward.close();
+      await live.close();
+    },
+  );
+
+  test(
+    'a live tab is forwarded through a bridge (as from a browser)',
+    () async {
+      FakePort port(int idx) => FakePort(idx, 'eeg', 500, [
+        for (var c = 1; c <= 2; c++) FakeChannel('ch$c', 24, oneLsb: 1),
+      ]);
+      final p0 = port(0);
+      final device = FakeHyperscanner(ports: [p0]);
+      final live = await LiveSession.connect(device, 'fake');
+      final warm = BytesBuilder();
+      for (var j = 0; j < 50; j++) {
+        warm.add(p0.encode(j, [j, j]));
+      }
+      device.send(warm.takeBytes());
+      for (var i = 0; i < 100 && live.streams.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final info = buildGroups(
+        live.streams,
+        const {},
+        noun: 'ports',
+      ).single.info;
+
+      // The desktop: a bridge that takes published streams.
+      final server = await LslBridgeServer.start(
+        const [],
+        port: 0,
+        acceptPublish: true,
+      );
+      // The browser: connected to it, forwarding the tab through it.
+      final client = await LslBridgeClient.connect(
+        Uri.parse('ws://127.0.0.1:${server.port}'),
+      );
+      await client.onStreams.first;
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final forward = await LslSourceForward.start(
+        live,
+        info,
+        name: 'via_bridge_$id',
+        create: client.publish,
+      );
+      final discovery = lsl.discover();
+      final inlet = await lsl.openInlet(
+        await _find(discovery, 'via_bridge_$id'),
+        const LslInletOptions(dejitter: false),
+      );
+      expect(inlet.stream.channelCount, 2);
+      await inlet.pull(1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final bytes = BytesBuilder();
+      for (var j = 50; j < 550; j++) {
+        bytes.add(p0.encode(j, [j, -j]));
+      }
+      device.send(bytes.takeBytes());
+      final chunks = await _pullN(inlet, 400);
+      final values = [for (final c in chunks) ...c.values!];
+      final times = [for (final c in chunks) ...c.times];
+      expect(times.length, greaterThanOrEqualTo(400));
+      for (var i = 0; i < times.length; i++) {
+        expect(values[2 * i + 1], -values[2 * i]);
+      }
+      for (var i = 1; i < times.length; i++) {
+        expect(times[i] - times[i - 1], closeTo(1 / 500, 1e-6));
+      }
+      // On the LSL clock (same computer here): close to now.
+      expect((times.last - lsl.clock()).abs(), lessThan(1));
+      expect(server.received, greaterThanOrEqualTo(times.length));
+      await inlet.close();
+      discovery.close();
+      await forward.close();
+      await client.close();
+      await server.close();
+      await live.close();
+    },
+  );
 }
