@@ -1,7 +1,7 @@
 name: hyprview
 description: "Hyperscanner live stream and HSD viewer"
 publish_to: 'none'
-version: 0.5.2+0
+version: 0.6.0+0
 
 environment:
   sdk: ^3.13.2
@@ -12,7 +12,7 @@ dependencies:
   libhyperscanner:
       git:
         url: https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart.git
-        ref: v0.5.0
+        ref: v0.6.0
   # The viewer and its LSL provider, from the liblsl.dart workspace next to
   # this repository (branch feature/signal-core). LSL is never imported on
   # the web (see signal_viewer_lsl).
@@ -45,16 +45,12 @@ dependency_overrides:
   # on by version. liblsl must be a path (with its submodules cloned): pub
   # does not fetch git submodules, which hold the liblsl sources. See "LSL"
   # in README.md.
-  serial_transport:
-    path: ../liblsl.dart/packages/serial_transport
   liblsl:
     path: ../liblsl.dart/packages/liblsl
   lsl_tools:
     path: ../liblsl.dart/packages/lsl_tools
   openbci_cyton:
     path: ../liblsl.dart/packages/openbci_cyton
-  serial_transport:
-    path: ../liblsl.dart/packages/serial_transport
   signal_core:
     path: ../liblsl.dart/packages/signal_core
   signal_viewer:

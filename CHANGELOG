@@ -1,6 +1,6 @@
 # hyprview changelog
 
-## 0.5.2
+## 0.6.0
 
 - Now built on the shared packages from liblsl.dart and latest libhyperscanner
 
