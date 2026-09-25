@@ -8,8 +8,8 @@ import 'package:libhyperscanner/libhyperscanner.dart';
 import 'package:signal_viewer/signal_viewer.dart';
 
 import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
+import 'package:signal_viewer_serial/signal_viewer_serial.dart';
 
-import 'serial.dart';
 import 'file_session.dart';
 import 'live_session.dart';
 import 'lsl_outlets.dart';
@@ -19,7 +19,7 @@ bool get _isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 /// The Hyperscanner: its .hsd recordings, the device over serial (live
 /// view and recording), and publishing either over LSL.
 class HyperscannerProvider extends SourceProvider {
-  late final SerialPortProvider serial = serialPortProvider();
+  late final SerialPortProvider serial = platformSerialPorts();
   List<SerialPortInfo> devicePorts = [];
   SerialPortInfo? selectedPort;
   bool connecting = false;
