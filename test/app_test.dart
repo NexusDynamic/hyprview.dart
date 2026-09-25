@@ -350,6 +350,42 @@ void main() {
     await closeFiles(tester, state);
   });
 
+  testWidgets('spectrogram and XY views', (tester) async {
+    final state = await _app(tester, ['test/fixtures/small.hsd']);
+    await _settle(
+      tester,
+      () =>
+          state.tabs.length == 3 &&
+          state.sessions.whereType<FileSession>().single.index.complete &&
+          state.currentTab!.controller.settled,
+    );
+    final eeg = state.tabs[0].controller, imu = state.tabs[1].controller;
+    expect(eeg.views, [PlotView.traces, PlotView.spectrogram, PlotView.xy]);
+    expect(state.tabs[2].controller.views, [PlotView.traces]);
+    eeg.setView(PlotView.spectrogram, channel: 2);
+    await tester.pump();
+    expect(find.byType(SpectrogramView), findsOneWidget);
+    expect(find.text('Channel: ch3'), findsOneWidget);
+    await _settle(tester, () => false, timeout: const Duration(seconds: 1));
+    await _screenshot(tester, 'small_spectrogram');
+
+    state.current = 1;
+    await tester.pump();
+    // IMU channels are labelled x, y, z: XY starts on the first x and y.
+    expect(imu.xChannel, 0);
+    expect(imu.yChannel, 1);
+    imu.setView(PlotView.xy);
+    await tester.pump();
+    expect(find.byType(XyView), findsOneWidget);
+    await _settle(tester, () => false, timeout: const Duration(seconds: 1));
+    await _screenshot(tester, 'small_xy');
+    imu.setView(PlotView.traces);
+    await tester.pump();
+    expect(find.byType(XyView), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    await closeFiles(tester, state);
+  });
+
   final big = Platform.environment['BIG_HSD'];
   testWidgets('a large recording', (tester) async {
     final state = await _app(tester, [big!]);

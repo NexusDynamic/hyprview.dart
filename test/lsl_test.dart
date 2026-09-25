@@ -461,7 +461,10 @@ void main() {
         type: 'EEG',
         channelCount: 2,
         nominalRate: 100,
-        channels: const [XdfChannel(label: 'C3'), XdfChannel(label: 'C4')],
+        channels: const [
+          XdfChannel(label: 'C3'),
+          XdfChannel(label: 'C4'),
+        ],
       ),
     );
     w.addStream(
@@ -558,10 +561,7 @@ void main() {
     ).read(signal.now - 1, signal.now, DerivedSpec.none))!;
     final ch0 = w.channels[0].where((v) => !v.isNaN);
     expect(ch0.reduce(math.max), closeTo(50, 1));
-    expect(
-      LiveStreamSource(marks, marks.info).events().text![0],
-      ['hello'],
-    );
+    expect(LiveStreamSource(marks, marks.info).events().text![0], ['hello']);
     await signal.close();
     await marks.close();
     await g.close();
@@ -569,82 +569,85 @@ void main() {
     discovery.close();
   });
 
-  test('a stream is forwarded: renamed, some channels, re-referenced', () async {
-    final id = DateTime.now().microsecondsSinceEpoch;
-    final src = await lsl.createOutlet(
-      LslOutletSpec(
-        name: 'fwd_src_$id',
-        type: 'EEG',
-        channelCount: 3,
-        rate: 100,
-        sourceId: 'fwd_src_$id',
-        channels: const [LslChannel('A'), LslChannel('B'), LslChannel('C')],
-      ),
-      const LslOutletOptions(),
-    );
-    final discovery = lsl.discover();
-    const options = LslInletOptions(dejitter: false);
-    final session = await LslSession.open(
-      await _find(discovery, 'fwd_src_$id'),
-      options,
-    );
-    final plain = await LslForward.start(
-      session,
-      name: 'fwd_plain_$id',
-      channels: [2, 0],
-    );
-    final avg = await LslForward.start(
-      session,
-      name: 'fwd_avg_$id',
-      derived: const DerivedSpec(averageReference: true),
-    );
-    final a = await LslSession.open(
-      await _find(discovery, 'fwd_plain_$id'),
-      options,
-    );
-    final b = await LslSession.open(
-      await _find(discovery, 'fwd_avg_$id'),
-      options,
-    );
-    expect(a.info.labels, ['C', 'A']);
-    expect(b.info.labels, ['A', 'B', 'C']);
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    final t = lsl.clock();
-    await src.push(
-      Float32List.fromList([
-        for (var i = 0; i < 50; i++) ...[1.0 * i, 10.0 + i, 100.0 + i],
-      ]),
-      Float64List.fromList([for (var i = 0; i < 50; i++) t + i / 100]),
-    );
-    for (var k = 0; k < 100 && (a.received < 50 || b.received < 50); k++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(plain.sent, 50);
-    final wa = (await LiveStreamSource(
-      a,
-      a.info,
-    ).read(a.now - 0.5, a.now, DerivedSpec.none))!;
-    final last = wa.channels[0].lastIndexWhere((v) => !v.isNaN);
-    expect(wa.channels[0][last], 149); // C
-    expect(wa.channels[1][last], 49); // A
-    final wb = (await LiveStreamSource(
-      b,
-      b.info,
-    ).read(b.now - 0.5, b.now, DerivedSpec.none))!;
-    final lb = wb.channels[0].lastIndexWhere((v) => !v.isNaN);
-    // Mean of 49, 59, 149 is 85.67.
-    expect(wb.channels[0][lb], closeTo(49 - 85.6667, 1e-3));
-    expect(wb.channels[2][lb], closeTo(149 - 85.6667, 1e-3));
-    // Same time stamps as the source.
-    expect(a.measuredRate, closeTo(100, 0.1));
-    for (final x in [a, b, session]) {
-      await x.close();
-    }
-    await plain.close();
-    await avg.close();
-    await src.close();
-    discovery.close();
-  });
+  test(
+    'a stream is forwarded: renamed, some channels, re-referenced',
+    () async {
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final src = await lsl.createOutlet(
+        LslOutletSpec(
+          name: 'fwd_src_$id',
+          type: 'EEG',
+          channelCount: 3,
+          rate: 100,
+          sourceId: 'fwd_src_$id',
+          channels: const [LslChannel('A'), LslChannel('B'), LslChannel('C')],
+        ),
+        const LslOutletOptions(),
+      );
+      final discovery = lsl.discover();
+      const options = LslInletOptions(dejitter: false);
+      final session = await LslSession.open(
+        await _find(discovery, 'fwd_src_$id'),
+        options,
+      );
+      final plain = await LslForward.start(
+        session,
+        name: 'fwd_plain_$id',
+        channels: [2, 0],
+      );
+      final avg = await LslForward.start(
+        session,
+        name: 'fwd_avg_$id',
+        derived: const DerivedSpec(averageReference: true),
+      );
+      final a = await LslSession.open(
+        await _find(discovery, 'fwd_plain_$id'),
+        options,
+      );
+      final b = await LslSession.open(
+        await _find(discovery, 'fwd_avg_$id'),
+        options,
+      );
+      expect(a.info.labels, ['C', 'A']);
+      expect(b.info.labels, ['A', 'B', 'C']);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      final t = lsl.clock();
+      await src.push(
+        Float32List.fromList([
+          for (var i = 0; i < 50; i++) ...[1.0 * i, 10.0 + i, 100.0 + i],
+        ]),
+        Float64List.fromList([for (var i = 0; i < 50; i++) t + i / 100]),
+      );
+      for (var k = 0; k < 100 && (a.received < 50 || b.received < 50); k++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(plain.sent, 50);
+      final wa = (await LiveStreamSource(
+        a,
+        a.info,
+      ).read(a.now - 0.5, a.now, DerivedSpec.none))!;
+      final last = wa.channels[0].lastIndexWhere((v) => !v.isNaN);
+      expect(wa.channels[0][last], 149); // C
+      expect(wa.channels[1][last], 49); // A
+      final wb = (await LiveStreamSource(
+        b,
+        b.info,
+      ).read(b.now - 0.5, b.now, DerivedSpec.none))!;
+      final lb = wb.channels[0].lastIndexWhere((v) => !v.isNaN);
+      // Mean of 49, 59, 149 is 85.67.
+      expect(wb.channels[0][lb], closeTo(49 - 85.6667, 1e-3));
+      expect(wb.channels[2][lb], closeTo(149 - 85.6667, 1e-3));
+      // Same time stamps as the source.
+      expect(a.measuredRate, closeTo(100, 0.1));
+      for (final x in [a, b, session]) {
+        await x.close();
+      }
+      await plain.close();
+      await avg.close();
+      await src.close();
+      discovery.close();
+    },
+  );
 
   test('streams cross an LSL bridge over a WebSocket', () async {
     final id = DateTime.now().microsecondsSinceEpoch;
