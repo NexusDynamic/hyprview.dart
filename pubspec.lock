@@ -451,6 +451,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "9.6.0"
+  openbci_cyton:
+    dependency: "direct overridden"
+    description:
+      path: "../liblsl.dart/packages/openbci_cyton"
+      relative: true
+    source: path
+    version: "0.1.0"
   package_config:
     dependency: transitive
     description:
@@ -636,7 +643,7 @@ packages:
     source: hosted
     version: "1.1.1"
   serial_transport:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       path: "../liblsl.dart/packages/serial_transport"
       relative: true
@@ -716,6 +723,13 @@ packages:
     dependency: "direct main"
     description:
       path: "../liblsl.dart/packages/signal_viewer_lsl"
+      relative: true
+    source: path
+    version: "0.1.0"
+  signal_viewer_serial:
+    dependency: "direct main"
+    description:
+      path: "../liblsl.dart/packages/signal_viewer_serial"
       relative: true
     source: path
     version: "0.1.0"
@@ -804,7 +818,7 @@ packages:
     source: hosted
     version: "1.1.0"
   usb_serial:
-    dependency: "direct main"
+    dependency: "direct overridden"
     description:
       path: "third_party/usb_serial"
       relative: true
