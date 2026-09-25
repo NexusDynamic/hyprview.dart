@@ -47,7 +47,7 @@ class _AndroidUsbSerialProvider implements SerialPortProvider {
   }
 
   @override
-  Future<SerialTransport> open(SerialPortInfo port) async {
+  Future<SerialTransport> open(SerialPortInfo port, {int? baudRate}) async {
     final device = port.handle! as UsbDevice;
     final usb = await device.create();
     if (usb == null || !await usb.open()) {
@@ -55,9 +55,9 @@ class _AndroidUsbSerialProvider implements SerialPortProvider {
     }
     await usb.setDTR(true);
     await usb.setRTS(true);
-    // USB CDC ignores the baud rate; the value matches the native library.
+    // USB CDC ignores the baud rate; the default matches the native library.
     await usb.setPortParameters(
-      230400,
+      baudRate ?? 230400,
       UsbPort.DATABITS_8,
       UsbPort.STOPBITS_1,
       UsbPort.PARITY_NONE,
