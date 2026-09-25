@@ -812,4 +812,80 @@ void main() {
       await live.close();
     },
   );
+
+  test(
+    'a live tab is forwarded through a bridge (as from a browser)',
+    () async {
+      FakePort port(int idx) => FakePort(idx, 'eeg', 500, [
+        for (var c = 1; c <= 2; c++) FakeChannel('ch$c', 24, oneLsb: 1),
+      ]);
+      final p0 = port(0);
+      final device = FakeHyperscanner(ports: [p0]);
+      final live = await LiveSession.connect(device, 'fake');
+      final warm = BytesBuilder();
+      for (var j = 0; j < 50; j++) {
+        warm.add(p0.encode(j, [j, j]));
+      }
+      device.send(warm.takeBytes());
+      for (var i = 0; i < 100 && live.streams.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final info = buildGroups(
+        live.streams,
+        const {},
+        noun: 'ports',
+      ).single.info;
+
+      // The desktop: a bridge that takes published streams.
+      final server = await LslBridgeServer.start(
+        const [],
+        port: 0,
+        acceptPublish: true,
+      );
+      // The browser: connected to it, forwarding the tab through it.
+      final client = await LslBridgeClient.connect(
+        Uri.parse('ws://127.0.0.1:${server.port}'),
+      );
+      await client.onStreams.first;
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final forward = await LslSourceForward.start(
+        live,
+        info,
+        name: 'via_bridge_$id',
+        create: client.publish,
+      );
+      final discovery = lsl.discover();
+      final inlet = await lsl.openInlet(
+        await _find(discovery, 'via_bridge_$id'),
+        const LslInletOptions(dejitter: false),
+      );
+      expect(inlet.stream.channelCount, 2);
+      await inlet.pull(1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final bytes = BytesBuilder();
+      for (var j = 50; j < 550; j++) {
+        bytes.add(p0.encode(j, [j, -j]));
+      }
+      device.send(bytes.takeBytes());
+      final chunks = await _pullN(inlet, 400);
+      final values = [for (final c in chunks) ...c.values!];
+      final times = [for (final c in chunks) ...c.times];
+      expect(times.length, greaterThanOrEqualTo(400));
+      for (var i = 0; i < times.length; i++) {
+        expect(values[2 * i + 1], -values[2 * i]);
+      }
+      for (var i = 1; i < times.length; i++) {
+        expect(times[i] - times[i - 1], closeTo(1 / 500, 1e-6));
+      }
+      // On the LSL clock (same computer here): close to now.
+      expect((times.last - lsl.clock()).abs(), lessThan(1));
+      expect(server.received, greaterThanOrEqualTo(times.length));
+      await inlet.close();
+      discovery.close();
+      await forward.close();
+      await client.close();
+      await server.close();
+      await live.close();
+    },
+  );
 }
