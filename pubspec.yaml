@@ -45,18 +45,12 @@ dependency_overrides:
   # on by version. liblsl must be a path (with its submodules cloned): pub
   # does not fetch git submodules, which hold the liblsl sources. See "LSL"
   # in README.md.
-  liblsl:
-    path: ../liblsl.dart/packages/liblsl
   lsl_tools:
     path: ../liblsl.dart/packages/lsl_tools
   openbci_cyton:
     path: ../liblsl.dart/packages/openbci_cyton
-  signal_core:
-    path: ../liblsl.dart/packages/signal_core
   signal_viewer:
     path: ../liblsl.dart/packages/signal_viewer
-  xdf:
-    path: ../liblsl.dart/packages/xdf
   # desktop_drop 0.8.4 prefers the portal transfer key on Linux, which
   # loses drops from e.g. Dolphin; patched copy.
   desktop_drop:
