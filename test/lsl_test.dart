@@ -645,4 +645,89 @@ void main() {
     await src.close();
     discovery.close();
   });
+
+  test('streams cross an LSL bridge over a WebSocket', () async {
+    final id = DateTime.now().microsecondsSinceEpoch;
+    final eeg = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'bridge_src_$id',
+        type: 'EEG',
+        channelCount: 2,
+        rate: 100,
+        sourceId: 'bridge_src_$id',
+        channels: const [LslChannel('Fz'), LslChannel('Cz')],
+      ),
+      const LslOutletOptions(),
+    );
+    final markers = await lsl.createOutlet(
+      LslOutletSpec(
+        name: 'bridge_markers_$id',
+        type: 'Markers',
+        channelCount: 1,
+        rate: 0,
+        format: LslFormat.string,
+        sourceId: 'bridge_markers_$id',
+      ),
+      const LslOutletOptions(),
+    );
+    final discovery = lsl.discover();
+    final server = await LslBridgeServer.start(
+      [
+        await _find(discovery, 'bridge_src_$id'),
+        await _find(discovery, 'bridge_markers_$id'),
+      ],
+      port: 0,
+      token: 'secret',
+    );
+    final url = Uri.parse('ws://127.0.0.1:${server.port}');
+    await expectLater(
+      LslBridgeClient.connect(url, token: 'wrong'),
+      throwsA(anything),
+    );
+    final client = await LslBridgeClient.connect(url, token: 'secret');
+    if (client.streams.isEmpty) await client.onStreams.first;
+    expect(client.streams.map((s) => s.description.name), [
+      'bridge_src_$id',
+      'bridge_markers_$id',
+    ]);
+    const options = LslInletOptions(dejitter: false);
+    final a = LslSession.fromInlet(client.open(client.streams[0]), options);
+    final b = LslSession.fromInlet(client.open(client.streams[1]), options);
+    expect(a.info.labels, ['Fz', 'Cz']);
+    expect(a.info.rate, 100);
+    expect(a.inlet.stream.hostname, contains('via 127.0.0.1'));
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final t = lsl.clock();
+    await eeg.push(
+      Float32List.fromList([
+        for (var i = 0; i < 100; i++) ...[i.toDouble(), -i.toDouble()],
+      ]),
+      Float64List.fromList([for (var i = 0; i < 100; i++) t + i / 100]),
+    );
+    await markers.pushStrings(['bridged'], [t + 0.5]);
+    for (var k = 0; k < 150 && (a.received < 100 || b.received < 1); k++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(a.received, 100);
+    expect(server.sent, greaterThanOrEqualTo(101));
+    // Same computer: the clock offset is about 0.
+    expect(client.offset.abs(), lessThan(0.01));
+    final w = (await LiveStreamSource(
+      a,
+      a.info,
+    ).read(a.now - 1.1, a.now, DerivedSpec.none))!;
+    final last = w.channels[0].lastIndexWhere((v) => !v.isNaN);
+    expect(w.channels[0][last], 99);
+    expect(w.channels[1][last], -99);
+    expect(a.measuredRate, closeTo(100, 0.5));
+    final e = LiveStreamSource(b, b.info).events();
+    expect(e.text![0], ['bridged']);
+    await a.close();
+    await b.close();
+    await client.close();
+    await server.close();
+    await eeg.close();
+    await markers.close();
+    discovery.close();
+  });
 }
