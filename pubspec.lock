@@ -377,17 +377,20 @@ packages:
   libhyperscanner:
     dependency: "direct main"
     description:
-      path: "../libhyperscanner"
-      relative: true
-    source: path
-    version: "0.4.1"
+      path: "."
+      ref: "v0.6.0"
+      resolved-ref: b3e1c0e18f4b392487c8c4f54b468d31746ee927
+      url: "https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart.git"
+    source: git
+    version: "0.6.0"
   liblsl:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../liblsl.dart/packages/liblsl"
-      relative: true
-    source: path
-    version: "0.15.0+1"
+      name: liblsl
+      sha256: "80cee497b1399a0bb25eef96d1b73cf226535682001a18d4b964f88cdd1f49a9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   lints:
     dependency: transitive
     description:
@@ -643,11 +646,12 @@ packages:
     source: hosted
     version: "1.1.1"
   serial_transport:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../liblsl.dart/packages/serial_transport"
-      relative: true
-    source: path
+      name: serial_transport
+      sha256: f556c81d3fcb1ee136b7578933212b1c9a50aab09d7a301e7c9d6a6bbe48a506
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   shared_preferences:
     dependency: "direct dev"
@@ -706,11 +710,12 @@ packages:
     source: hosted
     version: "2.4.1"
   signal_core:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../liblsl.dart/packages/signal_core"
-      relative: true
-    source: path
+      name: signal_core
+      sha256: "297d194175569ea3d830504639306acdd6aa1f289ae906c613da5dc437b9db09"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   signal_viewer:
     dependency: "direct main"
@@ -891,9 +896,10 @@ packages:
   xdf:
     dependency: "direct dev"
     description:
-      path: "../liblsl.dart/packages/xdf"
-      relative: true
-    source: path
+      name: xdf
+      sha256: "505cbbfaad8a185f2f8bd67a10388c1e448e7b0bf6c93487564f23fc252ba7ad"
+      url: "https://pub.dev"
+    source: hosted
     version: "0.1.0"
   xdg_directories:
     dependency: transitive
