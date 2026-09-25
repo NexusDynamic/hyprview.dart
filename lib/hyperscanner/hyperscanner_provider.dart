@@ -144,7 +144,7 @@ class HyperscannerProvider extends SourceProvider {
     try {
       var port = selectedPort;
       if (serial.requiresUserSelection || port == null) {
-        port = await serial.requestPort();
+        port = await serial.requestPort(where: isHyperscannerPort);
         if (port == null) return;
       }
       app.setStatus(

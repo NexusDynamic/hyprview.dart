@@ -628,6 +628,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
+  serial_transport:
+    dependency: transitive
+    description:
+      path: "../liblsl.dart/packages/serial_transport"
+      relative: true
+    source: path
+    version: "0.1.0"
   shared_preferences:
     dependency: "direct dev"
     description:
