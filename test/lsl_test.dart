@@ -733,4 +733,83 @@ void main() {
     await markers.close();
     discovery.close();
   });
+
+  test(
+    'a merged group of a device\'s ports is forwarded as one outlet',
+    () async {
+      FakePort port(int idx) => FakePort(idx, 'eeg', 500, [
+        for (var c = 1; c <= 4; c++) FakeChannel('ch$c', 24, oneLsb: 1),
+      ]);
+      final p0 = port(0), p1 = port(1);
+      final device = FakeHyperscanner(ports: [p0, p1]);
+      final live = await LiveSession.connect(device, 'fake');
+      // A little data so both ports are known.
+      final warm = BytesBuilder();
+      for (var j = 0; j < 50; j++) {
+        warm.add(p0.encode(j, [j, j, j, j]));
+        warm.add(p1.encode(j, [j, j, j, j]));
+      }
+      device.send(warm.takeBytes());
+      for (var i = 0; i < 100 && live.streams.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      // Both EEG ports in one tab of 8 channels.
+      final group = buildGroups(live.streams, const {}, noun: 'ports').single;
+      expect(group.info.channelCount, 8);
+      final id = DateTime.now().microsecondsSinceEpoch;
+      final forward = await LslSourceForward.start(
+        live,
+        group.info,
+        name: 'merged_$id',
+      );
+      final discovery = lsl.discover();
+      final inlet = await lsl.openInlet(
+        await _find(discovery, 'merged_$id'),
+        const LslInletOptions(dejitter: false),
+      );
+      expect(inlet.stream.channelCount, 8);
+      expect(inlet.stream.rate, 500);
+      expect(inlet.channels.map((c) => c.label), [
+        for (final p in ['P0', 'P1'])
+          for (var c = 1; c <= 4; c++) '$p:ch$c',
+      ]);
+      await inlet.pull(1);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      // 1 s more: port 0 counts up, port 1 counts down.
+      final bytes = BytesBuilder();
+      for (var j = 50; j < 550; j++) {
+        bytes.add(p0.encode(j, [j, j + 1, j + 2, j + 3]));
+        bytes.add(p1.encode(j, [-j, -j - 1, -j - 2, -j - 3]));
+      }
+      device.send(bytes.takeBytes());
+      final chunks = await _pullN(inlet, 400);
+      final values = [for (final c in chunks) ...c.values!];
+      final times = [for (final c in chunks) ...c.times];
+      final m = times.length;
+      expect(m, greaterThanOrEqualTo(400));
+      // Every sample has all 8 channels of the same instant.
+      for (var i = 0; i < m; i++) {
+        final j = values[i * 8];
+        expect(values.sublist(i * 8, i * 8 + 8), [
+          j,
+          j + 1,
+          j + 2,
+          j + 3,
+          -j,
+          -j - 1,
+          -j - 2,
+          -j - 3,
+        ]);
+      }
+      for (var i = 1; i < m; i++) {
+        expect(times[i] - times[i - 1], closeTo(1 / 500, 1e-6));
+      }
+      expect(forward.sent, greaterThanOrEqualTo(m));
+      await inlet.close();
+      discovery.close();
+      await forward.close();
+      await live.close();
+    },
+  );
 }
