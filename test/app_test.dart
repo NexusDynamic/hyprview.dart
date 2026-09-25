@@ -312,6 +312,44 @@ void main() {
     await closeFiles(tester, state);
   });
 
+  testWidgets('tabs shown below share the time axis', (tester) async {
+    final state = await _app(tester, ['test/fixtures/small.hsd']);
+    await _settle(
+      tester,
+      () =>
+          state.tabs.length == 3 &&
+          state.sessions.whereType<FileSession>().single.index.complete &&
+          state.currentTab!.controller.settled,
+    );
+    final eeg = state.tabs[0], imu = state.tabs[1], events = state.tabs[2];
+    state.current = 0;
+    state.showBelow(eeg, [imu, events]);
+    await _settle(tester, () => imu.controller.data != null);
+    expect(imu.controller.active, isTrue);
+    expect(find.text(imu.title), findsWidgets);
+    await _screenshot(tester, 'small_linked');
+
+    eeg.controller.setWindow(2);
+    eeg.controller.scrollTo(3);
+    expect(imu.controller.windowS, 2);
+    expect(imu.controller.t0, 3);
+    expect(events.controller.t0, 3);
+    // Scrolling a tab below moves them all.
+    imu.controller.scrollBy(0.5);
+    expect(eeg.controller.t0, 4);
+    expect(events.controller.t0, 4);
+
+    // Closing a tab shown below takes it out.
+    await tester.runAsync(() => state.closeTab(state.tabs.indexOf(events)));
+    expect(eeg.below, [imu]);
+    state.showBelow(eeg, const []);
+    expect(imu.controller.link, isNull);
+    eeg.controller.scrollTo(1);
+    expect(imu.controller.t0, 4);
+    await tester.pump(const Duration(seconds: 1));
+    await closeFiles(tester, state);
+  });
+
   final big = Platform.environment['BIG_HSD'];
   testWidgets('a large recording', (tester) async {
     final state = await _app(tester, [big!]);
