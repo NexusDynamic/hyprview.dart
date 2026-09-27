@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
 import 'package:hyprview/main.dart';
 import 'package:signal_viewer/signal_viewer.dart';
+import 'package:signal_viewer_xdf/signal_viewer_xdf.dart';
 import 'package:hyprview/hyperscanner/file_session.dart';
 
 /// Real fonts, so screenshots are readable.
@@ -115,6 +116,43 @@ void main() {
     await tester.pump();
     expect(find.text('Open recording…'), findsOneWidget);
     await _screenshot(tester, 'welcome');
+  });
+
+  testWidgets('opens .xdf recordings alongside .hsd', (tester) async {
+    final state = await _app(tester, [
+      'test/fixtures/small.hsd',
+      // From the liblsl.dart checkout next to this repository.
+      '../liblsl.dart/packages/xdf/test/fixtures/clock_resets.xdf',
+    ]);
+    expect(state.fileExtensions, ['hsd', 'xdf']);
+    final xdf = state.sessions.whereType<XdfSession>().single;
+    await tester.runAsync(() => xdf.file.indexed);
+    await _settle(
+      tester,
+      () =>
+          state.tabs.length == 5 &&
+          state.tabs.every((t) => t.controller.settled),
+    );
+    expect(state.sessions.whereType<FileSession>(), hasLength(1));
+    expect([for (final t in state.tabs) t.title], [
+      'small.hsd · Port 5 (EEG)',
+      'small.hsd · Port 6 (IMU)',
+      'small.hsd · Port 7 (EVENT)',
+      'clock_resets.xdf · MyMarkerStream',
+      'clock_resets.xdf · BioSemi',
+    ]);
+    expect(state.tabs[3].group.info.kind, Kind.event);
+    final eeg = state.tabs[4];
+    expect(eeg.group.info.kind, Kind.eeg);
+    expect(eeg.group.info.rate, 100);
+    state.current = 4;
+    await _settle(tester, () => eeg.controller.data != null);
+    expect(eeg.controller.data, isNotNull);
+    await tester.runAsync(() async {
+      for (final s in [...state.sessions]) {
+        await s.close();
+      }
+    });
   });
 
   testWidgets('opening small.hsd shows EEG, IMU and event tabs', (

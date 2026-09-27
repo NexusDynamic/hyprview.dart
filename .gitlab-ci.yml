@@ -22,9 +22,13 @@ variables:
   PACKAGE_URL: $CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/hyprview
   # Where the web build will be served from on your server.
   WEB_BASE_HREF: /hyprview/
-  # liblsl.dart branch, cloned next to the project (pubspec.yaml's path
+  # liblsl.dart tag, cloned next to the project (pubspec.yaml's path
   # dependency) with its submodules, which hold the liblsl sources.
-  LIBLSL_TAG: liblsl-v1.0.0
+  LIBLSL_TAG: lsl_viewer-v0.1.1
+  # Where its releases (with the prebuilt `lsl` tool) are, and the version
+  # in their file names: the tag's.
+  LIBLSL_RELEASES: https://github.com/NexusDynamic/liblsl.dart/releases/download
+  LIBLSL_CLI_VERSION: 0.1.1
 
 .release_tag: &release_tag
   if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
@@ -108,6 +112,13 @@ build:linux:
     - mkdir -p "dist/$dir"
     - cp -r build/linux/$arch/release/bundle/. "dist/$dir/"
     - cp linux/install-desktop-entry.sh "dist/$dir/"
+    # The `lsl` command line tool (lsl_tools), prebuilt by the liblsl.dart
+    # release of LIBLSL_TAG: cli/bin/lsl with its libraries in cli/lib.
+    - cli=lsl-cli-$LIBLSL_CLI_VERSION-linux-$arch.tar.gz
+    - curl --fail --silent --show-error --location -o "$cli" "$LIBLSL_RELEASES/$LIBLSL_TAG/$cli"
+    - mkdir -p "dist/$dir/cli"
+    - tar -xzf "$cli" -C "dist/$dir/cli"
+    - '"dist/$dir/cli/bin/lsl" --help >/dev/null'
     - tar -C dist -czf "dist/$dir.tar.gz" "$dir"
     - upload "dist/$dir.tar.gz"
   artifacts:
@@ -175,3 +186,12 @@ release:
         - name: Web (static files, zip)
           url: $PACKAGE_URL/$VERSION/hyprview-$VERSION-web.zip
           link_type: package
+        # The `lsl` command line tool for Windows and macOS (Linux has it
+        # in cli/), from the liblsl.dart release: there are no Windows or
+        # macOS runners here.
+        - name: lsl command line tool (Windows x64, zip)
+          url: $LIBLSL_RELEASES/$LIBLSL_TAG/lsl-cli-$LIBLSL_CLI_VERSION-windows-x64.zip
+          link_type: other
+        - name: lsl command line tool (macOS arm64, zip)
+          url: $LIBLSL_RELEASES/$LIBLSL_TAG/lsl-cli-$LIBLSL_CLI_VERSION-macos-arm64.zip
+          link_type: other

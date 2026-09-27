@@ -111,12 +111,13 @@ UI thread, which is much slower.
 ### LSL
 
 The viewer packages and liblsl.dart come from a checkout of the liblsl.dart
-workspace **next to this repository** (branch `feature/signal-core`, cloned
-with its submodules: pub does not fetch git submodules, which hold the
-liblsl sources):
+workspace **next to this repository**, at the tag in `LIBLSL_TAG` in
+`.gitlab-ci.yml` (which CI builds releases with), cloned with its
+submodules: pub does not fetch git submodules, which hold the liblsl
+sources:
 
 ```sh
-git clone --recurse-submodules \
+git clone --recurse-submodules --branch lsl_viewer-v0.1.1 \
   https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
 ```
 
@@ -141,9 +142,10 @@ build script updated for AGP 9, and `desktop_drop` with a copy in
 `third_party/desktop_drop` that fixes dropping files from e.g. Dolphin on
 Linux (see `HYPRVIEW_PATCH.md` in each).
 
-The workspace packages the viewer packages depend on by version
-(`liblsl`, `signal_core`, `signal_viewer`, `xdf`) are path overrides in
-`pubspec.yaml`.
+The unpublished workspace packages the viewer packages depend on by
+version (`lsl_tools`, `openbci_cyton`, `signal_viewer`) are path overrides
+in `pubspec.yaml`; `liblsl`, `signal_core`, `serial_transport` and `xdf`
+come from pub.dev.
 
 ## Releases
 
@@ -154,7 +156,7 @@ with download links:
 
 | Platform | Built by | Asset |
 |---|---|---|
-| Linux x64 | CI | `hyprview-X.Y.Z-linux-x64.tar.gz`; run `./install-desktop-entry.sh` inside it for a menu entry |
+| Linux x64 | CI | `hyprview-X.Y.Z-linux-x64.tar.gz`; run `./install-desktop-entry.sh` inside it for a menu entry. The `lsl` command line tool is in `cli/bin/lsl` |
 | Android | CI | `hyprview-X.Y.Z-android.apk` (sideload) |
 | Web | CI | `hyprview-X.Y.Z-web.zip`, static files to put on a web server (`WEB_BASE_HREF` in the CI file sets the path) |
 | macOS, Windows | by hand | Flutter can only build these on macOS and Windows respectively |
@@ -162,6 +164,14 @@ with download links:
 ```sh
 git tag -a v0.3.0 -m "Release notes…" && git push origin v0.3.0
 ```
+
+The `lsl` command line tool (`lsl_tools`: list, record, share, relay and
+bridge LSL streams) is not built here: CI takes the prebuilt one from the
+liblsl.dart release of `LIBLSL_TAG` (`LIBLSL_CLI_VERSION` in the CI file
+must match its version), bundles it with Linux, and links the Windows and
+macOS ones from the release. To bundle it in a local Windows build, unzip
+`lsl-cli-<version>-windows-x64.zip` from that release into a `cli` folder
+next to `hyprview.exe` before zipping.
 
 To add a macOS or Windows build to an existing release, build it locally
 and attach it with a personal access token that has the `api` scope:
