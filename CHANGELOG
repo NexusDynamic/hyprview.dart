@@ -1,5 +1,15 @@
 # hyprview changelog
 
+## 0.6.1
+
+- LSL: share and relay panel (share selected or all streams, relay streams
+  published by clients such as browsers, republish and replay through a
+  bridge)
+- Keep the scale number visible with long units
+- Hide the keyboard and mouse help on mobile
+- Opening XDF recordings (.xdf) is tested alongside .hsd
+- Built with liblsl.dart `lsl_viewer-v0.1.1`
+
 ## 0.6.0
 
 - Now built on the shared packages from liblsl.dart and latest libhyperscanner
