@@ -19,6 +19,10 @@ workspace, which the LSL Viewer app (`apps/lsl_viewer` there) shares:
 
 **Check it out in action (Sans LSL functionality, that is only available in the app versions): [https://nozzle.localhose.com/hyprview/](https://nozzle.localhose.com/hyprview/)**
 
+## Shared platform
+
+This app shares the majority of its functionality with the [`lsl_viewer`](https://github.com/NexusDynamic/liblsl.dart/tree/main/apps/lsl_viewer) app from [`liblsl.dart`](https://github.com/NexusDynamic/liblsl.dart), using a few signal processing and UI layer packages built for this purpose. The main difference is that only this app (`hyperview`) has the hyperscanner integration, which is built on the Dart port of the hyperscanner_lib ([libhyperscanner.dart](https://gitlab.au.dk/zeyus/libhyperscanner.dart)), and `hyperview` also can read the `.hsd` files from the hyperscanner. All of the other functionality from `lsl_viewer`, including `XDF` file support, LSL streams / WebScockets relay, webserial and generic serial device support is also available in `hyperview`.
+
 ## Features
 
 - **Large recordings.** Files of a gigabyte or more open in seconds and stay
