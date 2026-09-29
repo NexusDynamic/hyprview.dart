@@ -1,6 +1,6 @@
 # hyprview
 
-<video autoplay loop muted playsinline width="1200" alt="screenshot of hyperview showing the traces from a recorded EEG" src="hyprview_screenshot.mp4"></video>
+![screenshot of hyperview showing the traces from a recorded EEG](hyprview_screenshot.webm)
 
 Hyperscanner live stream and `.hsd` recording viewer for desktop (Linux,
 macOS, Windows), the web (Chrome, Edge) and mobile, with Lab Streaming Layer
