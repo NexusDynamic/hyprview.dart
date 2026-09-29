@@ -7,8 +7,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
 
-/// User + system CPU seconds of this process (Linux).
+/// User + system CPU seconds of this process (Linux only, else 0).
 double _cpu() {
+  if (!Platform.isLinux) return 0;
   final f = File('/proc/self/stat')
       .readAsStringSync()
       .split(') ')
@@ -61,9 +62,9 @@ void main() {
     // ignore: avoid_print
     print(
       'received ${session.received} / ${(seconds * rate).round()}, '
-      'lost ${session.lostSampleCount}, '
-      'CPU ${(100 * cpu / secs).toStringAsFixed(1)}% of one core '
-      '(outlet + inlet + liblsl threads)',
+      'lost ${session.lostSampleCount}'
+      '${Platform.isLinux ? ', CPU ${(100 * cpu / secs).toStringAsFixed(1)}% '
+                'of one core (outlet + inlet + liblsl threads)' : ''}',
     );
     expect(session.received, (seconds * rate).round());
     expect(session.lostSampleCount, 0);

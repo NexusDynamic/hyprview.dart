@@ -134,13 +134,16 @@ void main() {
           state.tabs.every((t) => t.controller.settled),
     );
     expect(state.sessions.whereType<FileSession>(), hasLength(1));
-    expect([for (final t in state.tabs) t.title], [
-      'small.hsd · Port 5 (EEG)',
-      'small.hsd · Port 6 (IMU)',
-      'small.hsd · Port 7 (EVENT)',
-      'clock_resets.xdf · MyMarkerStream',
-      'clock_resets.xdf · BioSemi',
-    ]);
+    expect(
+      [for (final t in state.tabs) t.title],
+      [
+        'small.hsd · Port 5 (EEG)',
+        'small.hsd · Port 6 (IMU)',
+        'small.hsd · Port 7 (EVENT)',
+        'clock_resets.xdf · MyMarkerStream',
+        'clock_resets.xdf · BioSemi',
+      ],
+    );
     expect(state.tabs[3].group.info.kind, Kind.event);
     final eeg = state.tabs[4];
     expect(eeg.group.info.kind, Kind.eeg);
@@ -597,7 +600,10 @@ void main() {
     await _settle(tester, () => state.currentTab!.controller.data != null);
     await _screenshot(tester, 'lsl_eeg_tab');
     state.current = 1;
-    await _settle(tester, () => true);
+    await _settle(
+      tester,
+      () => state.currentTab!.controller.events().text?[0].length == 3,
+    );
     await _screenshot(tester, 'lsl_markers_tab');
     final e = state.currentTab!.controller.events();
     expect(e.text![0], ['start', 'stimulus A', 'resp']);
