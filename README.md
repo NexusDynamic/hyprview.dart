@@ -175,7 +175,11 @@ liblsl.dart release of `LIBLSL_TAG` (`LIBLSL_CLI_VERSION` in the CI file
 must match its version), bundles it with Linux, and links the Windows and
 macOS ones from the release. To bundle it in a local Windows build, unzip
 `lsl-cli-<version>-windows-x64.zip` from that release into a `cli` folder
-next to `hyprview.exe` before zipping.
+next to `hyprview.exe` before zipping. For macOS, `tool/package_macos.sh
+X.Y.Z` builds the app, puts the tool in
+`hyprview.app/Contents/Helpers/lsl/bin/lsl`, signs it and the app again (a
+file added to a signed app makes macOS call it damaged) and writes
+`dist/hyprview-X.Y.Z-macos.zip`.
 
 To add a macOS or Windows build to an existing release, build it locally
 and attach it with a personal access token that has the `api` scope:
