@@ -1,5 +1,7 @@
 # hyprview
 
+![screenshot of hyperview showing the traces from a recorded EEG](hyprview_screenshot.png)
+
 Hyperscanner live stream and `.hsd` recording viewer for desktop (Linux,
 macOS, Windows), the web (Chrome, Edge) and mobile, with Lab Streaming Layer
 (LSL) support outside the web, and XDF recordings everywhere. It is a
