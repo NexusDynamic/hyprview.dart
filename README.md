@@ -1,6 +1,6 @@
 # hyprview
 
-![screenshot of hyperview showing the traces from a recorded EEG](./screenshot.avif)
+![screenshot of hyperview showing the traces from a recorded EEG](./hyprview_screenshot.avif)
 
 Hyperscanner live stream and `.hsd` recording viewer for desktop (Linux,
 macOS, Windows), the web (Chrome, Edge) and mobile, with Lab Streaming Layer
