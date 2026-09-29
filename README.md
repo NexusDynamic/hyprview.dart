@@ -23,13 +23,13 @@ workspace, which the LSL Viewer app (`apps/lsl_viewer` there) shares:
 
 ## Shared platform
 
-This app shares the majority of its functionality with the [`lsl_viewer`](https://github.com/NexusDynamic/liblsl.dart/tree/main/apps/lsl_viewer) app from [`liblsl.dart`](https://github.com/NexusDynamic/liblsl.dart), using a few signal processing and UI layer packages built for this purpose. The main difference is that only this app (`hyperview`) has the hyperscanner integration, which is built on the Dart port of the hyperscanner_lib ([libhyperscanner.dart](https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart)), and `hyperview` also can read the `.hsd` files from the hyperscanner. All of the other functionality from `lsl_viewer`, including `XDF` file support, LSL streams / WebScockets relay, webserial and generic serial device support is also available in `hyperview`.
+This app shares the majority of its functionality with the [`lsl_viewer`](https://github.com/NexusDynamic/liblsl.dart/tree/main/apps/lsl_viewer) app from [`liblsl.dart`](https://github.com/NexusDynamic/liblsl.dart), using a few signal processing and UI layer packages built for this purpose. The main difference is that only this app (`hyperview`) has the hyperscanner integration, which is built on the Dart port of the hyperscanner_lib ([libhyperscanner.dart](https://gitlab.au.dk/tech_ear-eeg/hyperscanner-tools/libhyperscanner.dart)), and `hyperview` also can read the `.hsd` files from the hyperscanner. All of the other functionality from `lsl_viewer`, including `XDF` file support, LSL streams / WebScockets relay, webserial and generic serial device support is also available in `hyperview`.
 
 ## Features
 
 - **Large recordings.** Files of a gigabyte or more open in seconds and stay
   responsive. `HsdFile` from
-  [libhyperscanner](https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart) indexes
+  [libhyperscanner](https://gitlab.au.dk/tech_ear-eeg/hyperscanner-tools/libhyperscanner.dart) indexes
   the file once in a background isolate (about 100 MB/s). Views are then
   drawn from summary pyramids, or by decoding only the chunks on screen, so
   memory stays around the cache budget (Preferences) whatever the file

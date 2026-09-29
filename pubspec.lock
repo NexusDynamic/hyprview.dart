@@ -380,7 +380,7 @@ packages:
       path: "."
       ref: "v0.6.0"
       resolved-ref: b3e1c0e18f4b392487c8c4f54b468d31746ee927
-      url: "https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart.git"
+      url: "https://gitlab.au.dk/tech_ear-eeg/hyperscanner-tools/libhyperscanner.dart.git"
     source: git
     version: "0.6.0"
   liblsl:

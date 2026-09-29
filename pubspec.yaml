@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   libhyperscanner:
       git:
-        url: https://gitlab.au.dk/tech_ear-eeg/libhyperscanner.dart.git
+        url: https://gitlab.au.dk/tech_ear-eeg/hyperscanner-tools/libhyperscanner.dart.git
         ref: v0.6.0
   # The viewer and its LSL provider, from the liblsl.dart workspace next to
   # this repository (branch feature/signal-core). LSL is never imported on
