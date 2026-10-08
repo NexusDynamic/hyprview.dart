@@ -4,6 +4,7 @@ import 'package:signal_viewer_serial/signal_viewer_serial.dart';
 import 'package:signal_viewer_xdf/signal_viewer_xdf.dart';
 
 import 'hyperscanner/hyperscanner_provider.dart';
+import 'serial_ports.dart';
 
 /// How hyprview presents itself.
 const hyprviewConfig = ViewerConfig(
@@ -23,7 +24,7 @@ List<SourceProvider> hyprviewProviders() => [
   HyperscannerProvider(),
   XdfProvider(),
   LslProvider(),
-  SerialStreamProvider(),
+  SerialStreamProvider(serial: platformSerialPorts()),
 ];
 
 /// Opens the recordings given on the command line (desktop).

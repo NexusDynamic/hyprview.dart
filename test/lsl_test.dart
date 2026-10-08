@@ -717,7 +717,8 @@ void main() {
     // but rounding errors, and slow CI might add some latency
     // if this fails a lot this might need to be raised
     // but it passes locally
-    expect(client.offset.abs(), lessThan(0.05));
+    await client.linked.timeout(const Duration(seconds: 5));
+    expect(client.link!.offset.abs(), lessThan(0.05));
     final w = (await LiveStreamSource(
       a,
       a.info,

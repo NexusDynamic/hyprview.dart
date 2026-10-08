@@ -116,18 +116,8 @@ UI thread, which is much slower.
 
 ### LSL
 
-The viewer packages and liblsl.dart come from a checkout of the liblsl.dart
-workspace **next to this repository**, at the tag in `LIBLSL_TAG` in
-`.gitlab-ci.yml` (which CI builds releases with), cloned with its
-submodules: pub does not fetch git submodules, which hold the liblsl
-sources:
-
-```sh
-git clone --recurse-submodules --branch lsl_viewer-v0.1.1 \
-  https://github.com/NexusDynamic/liblsl.dart.git ../liblsl.dart
-```
-
-liblsl.dart's build hook compiles liblsl for the target (so desktop builds
+The viewer packages and `liblsl` come from pub.dev. The `liblsl` package's
+build hook compiles liblsl for the target (so desktop builds
 need a C++ compiler, and the first build takes about a minute). Only
 `signal_viewer_lsl`'s native backend imports liblsl, chosen by a
 conditional import (`dart.library.ffi`); the web gets a stub, so the web
@@ -147,11 +137,6 @@ is overridden with a copy in `third_party/usb_serial` that has its Android
 build script updated for AGP 9, and `desktop_drop` with a copy in
 `third_party/desktop_drop` that fixes dropping files from e.g. Dolphin on
 Linux (see `HYPRVIEW_PATCH.md` in each).
-
-The unpublished workspace packages the viewer packages depend on by
-version (`lsl_tools`, `openbci_cyton`, `signal_viewer`) are path overrides
-in `pubspec.yaml`; `liblsl`, `signal_core`, `serial_transport` and `xdf`
-come from pub.dev.
 
 ## Releases
 
@@ -173,8 +158,8 @@ git tag -a v0.3.0 -m "Release notes…" && git push origin v0.3.0
 
 The `lsl` command line tool (`lsl_tools`: list, record, share, relay and
 bridge LSL streams) is not built here: CI takes the prebuilt one from the
-liblsl.dart release of `LIBLSL_TAG` (`LIBLSL_CLI_VERSION` in the CI file
-must match its version), bundles it with Linux, and links the Windows and
+liblsl.dart release `lsl_viewer-v<LSL_CLI_VERSION>` (set in the CI file),
+bundles it with Linux, and links the Windows and
 macOS ones from the release. To bundle it in a local Windows build, unzip
 `lsl-cli-<version>-windows-x64.zip` from that release into a `cli` folder
 next to `hyprview.exe` before zipping. For macOS, `tool/package_macos.sh
@@ -224,4 +209,4 @@ lib/hyperscanner/      HyperscannerProvider: .hsd files (HsdFile), the
 ```
 
 Everything else (tabs, plots, panels, dialogs, preferences, LSL, XDF) is in
-the liblsl.dart workspace packages above.
+the liblsl.dart packages above.

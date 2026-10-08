@@ -1,7 +1,7 @@
 name: hyprview
 description: "Hyperscanner live stream and HSD viewer"
 publish_to: 'none'
-version: 0.6.1+0
+version: 0.6.2+0
 
 environment:
   sdk: ^3.13.2
@@ -13,17 +13,15 @@ dependencies:
       git:
         url: https://gitlab.au.dk/tech_ear-eeg/hyperscanner-tools/libhyperscanner.dart.git
         ref: v0.6.0
-  # The viewer and its LSL provider, from the liblsl.dart workspace next to
-  # this repository (branch feature/signal-core). LSL is never imported on
-  # the web (see signal_viewer_lsl).
-  signal_viewer:
-    path: ../liblsl.dart/packages/signal_viewer
-  signal_viewer_lsl:
-    path: ../liblsl.dart/packages/signal_viewer_lsl
-  signal_viewer_serial:
-    path: ../liblsl.dart/packages/signal_viewer_serial
-  signal_viewer_xdf:
-    path: ../liblsl.dart/packages/signal_viewer_xdf
+  # The viewer and its providers, from liblsl.dart. LSL is never imported
+  # on the web (see signal_viewer_lsl).
+  signal_viewer: ^0.1.0
+  signal_viewer_lsl: ^0.2.0
+  signal_viewer_serial: ^0.1.0
+  signal_viewer_xdf: ^0.1.0
+  serial_transport: ^0.1.0
+  # USB serial devices on Android (a patched copy, see third_party/usb_serial).
+  usb_serial: ^0.5.2
 
 dev_dependencies:
   flutter_test:
@@ -41,16 +39,6 @@ flutter:
     - assets/icon/icon.png
 
 dependency_overrides:
-  # Workspace packages of ../liblsl.dart, which the packages above depend
-  # on by version. liblsl must be a path (with its submodules cloned): pub
-  # does not fetch git submodules, which hold the liblsl sources. See "LSL"
-  # in README.md.
-  lsl_tools:
-    path: ../liblsl.dart/packages/lsl_tools
-  openbci_cyton:
-    path: ../liblsl.dart/packages/openbci_cyton
-  signal_viewer:
-    path: ../liblsl.dart/packages/signal_viewer
   # desktop_drop 0.8.4 prefers the portal transfer key on Linux, which
   # loses drops from e.g. Dolphin; patched copy.
   desktop_drop:

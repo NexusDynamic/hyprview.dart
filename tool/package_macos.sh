@@ -2,7 +2,7 @@
 # Build the macOS app with the `lsl` command line tool inside it and zip it
 # for a release (then attach it with tool/attach_release_asset.sh).
 #
-#   tool/package_macos.sh 0.6.1      # -> dist/hyprview-0.6.1-macos.zip
+#   tool/package_macos.sh 0.6.2      # -> dist/hyprview-0.6.2-macos.zip
 #
 # SKIP_BUILD=1 packages the existing release build. MACOS_SIGN_IDENTITY
 # signs with a certificate instead of ad hoc ("-").
@@ -16,9 +16,8 @@ fi
 version=$1
 identity=${MACOS_SIGN_IDENTITY:--}
 ci=.gitlab-ci.yml
-liblsl_tag=$(sed -n 's/^ *LIBLSL_TAG: *//p' $ci)
-cli_version=$(sed -n 's/^ *LIBLSL_CLI_VERSION: *//p' $ci)
-releases=$(sed -n 's/^ *LIBLSL_RELEASES: *//p' $ci)
+cli_version=$(sed -n 's/^ *LSL_CLI_VERSION: *//p' $ci)
+release=https://github.com/NexusDynamic/liblsl.dart/releases/download/lsl_viewer-v$cli_version
 app=build/macos/Build/Products/Release/hyprview.app
 work=build/macos-package
 zip=dist/hyprview-$version-macos.zip
@@ -38,7 +37,7 @@ app=$work/hyprview.app
 # but the bundle's code folders breaks its signature, and macOS then calls
 # the app damaged. It keeps the bin/lib layout it finds its libraries by.
 cli=lsl-cli-$cli_version-macos-arm64.zip
-curl --fail --silent --show-error --location -o "$work/$cli" "$releases/$liblsl_tag/$cli"
+curl --fail --silent --show-error --location -o "$work/$cli" "$release/$cli"
 helpers=$app/Contents/Helpers/lsl
 mkdir -p "$helpers"
 ditto -x -k "$work/$cli" "$helpers"

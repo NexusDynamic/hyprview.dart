@@ -8,8 +8,8 @@ import 'package:libhyperscanner/libhyperscanner.dart';
 import 'package:signal_viewer/signal_viewer.dart';
 
 import 'package:signal_viewer_lsl/signal_viewer_lsl.dart';
-import 'package:signal_viewer_serial/signal_viewer_serial.dart';
 
+import '../serial_ports.dart';
 import 'file_session.dart';
 import 'live_session.dart';
 import 'lsl_outlets.dart';

@@ -1,5 +1,11 @@
 # hyprview changelog
 
+## 0.6.2
+
+- Event-driven LSL sample delivery
+- Android USB serial adapter moved into the app
+- Built with liblsl.dart `lsl_viewer-v0.2.0`
+
 ## 0.6.1
 
 - LSL: share and relay panel (share selected or all streams, relay streams
