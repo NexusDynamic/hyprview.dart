@@ -121,8 +121,8 @@ void main() {
   testWidgets('opens .xdf recordings alongside .hsd', (tester) async {
     final state = await _app(tester, [
       'test/fixtures/small.hsd',
-      // From the liblsl.dart checkout next to this repository.
-      '../liblsl.dart/packages/xdf/test/fixtures/clock_resets.xdf',
+      // From xdf-modules/example-files (MIT, see LICENSE-example-files).
+      'test/fixtures/clock_resets.xdf',
     ]);
     expect(state.fileExtensions, ['hsd', 'xdf']);
     final xdf = state.sessions.whereType<XdfSession>().single;
