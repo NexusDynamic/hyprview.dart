@@ -260,10 +260,10 @@ packages:
     dependency: transitive
     description:
       name: file_picker_web
-      sha256: "8d69eb18de3c028a49276d6ca317028a1f39fa17c3ec312e132bac8659c8775e"
+      sha256: "32af8262aca907b02b8970b32328b0312db0b42ba6f930be6d27fde179d59b7d"
       url: "https://pub.dev"
     source: hosted
-    version: "4.0.1"
+    version: "4.1.0"
   fixnum:
     dependency: transitive
     description:
@@ -459,10 +459,10 @@ packages:
     dependency: transitive
     description:
       name: liblsl
-      sha256: "11b4ce8d0f7f547d744e0f86de046d662918373dee6c45c29f37f8f6d86d2073"
+      sha256: "1ce96ea1e2d8ab506fe95fda67a6fd17d08d3f136995ec2acd65e2a7b5c2a6fa"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.0"
+    version: "1.1.2"
   lints:
     dependency: transitive
     description:
@@ -483,10 +483,10 @@ packages:
     dependency: transitive
     description:
       name: lsl_tools
-      sha256: "206ab7e4ceaf2db0f4a8f24fcec6c9dc9b214444c213d15fdaa3c8ae1453bb44"
+      sha256: cc6225589ddab7cef7b4ff503ddd4ac1b9b176d0484cb64243943361e30525bc
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.2.1"
   matcher:
     dependency: transitive
     description:
@@ -635,10 +635,10 @@ packages:
     dependency: transitive
     description:
       name: peer_coordinator
-      sha256: c0818c40314caea282fa00b8c9931f5f05d037ce10ac855a3f7d98a03fcc9377
+      sha256: "936f9877c1a75034415a04e6d391ad408525df6ae6945d87dd15a27f2086e766"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.4.1"
   permission_handler:
     dependency: transitive
     description:
@@ -859,18 +859,18 @@ packages:
     dependency: "direct main"
     description:
       name: signal_viewer
-      sha256: ce19b4193cc8e1931a8c765353de5d5548645d537bcf3de69e34d3dcc7c69dae
+      sha256: d46c00b185acae0716ccc0afb46b9c56ad560f2669f5dfa86a075e037aa8b46f
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.1.1"
   signal_viewer_lsl:
     dependency: "direct main"
     description:
       name: signal_viewer_lsl
-      sha256: a6d946e14334cf0222acb2e4cd18d852a696eaae1b5dce24365b8917e8070eb3
+      sha256: "115063bdd40648a1fdb4257970021eb9ff50815309349396e8dc8f49efaeaf91"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.2.1"
   signal_viewer_serial:
     dependency: "direct main"
     description:

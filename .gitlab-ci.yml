@@ -24,7 +24,7 @@ variables:
   WEB_BASE_HREF: /hyprview/
   # The prebuilt `lsl` command line tool: the lsl_viewer release of
   # liblsl.dart it is taken from.
-  LSL_CLI_VERSION: 0.2.0
+  LSL_CLI_VERSION: 0.2.1
   LSL_CLI_RELEASE: https://github.com/NexusDynamic/liblsl.dart/releases/download/lsl_viewer-v$LSL_CLI_VERSION
 
 .release_tag: &release_tag
