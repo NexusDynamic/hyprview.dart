@@ -17,7 +17,7 @@ file=$2
 name=${3:-$(basename "$file")}
 version=${tag#v}
 api=${GITLAB_API:-https://gitlab.au.dk/api/v4}
-project=${GITLAB_PROJECT:-tech_ear-eeg%2Fhyprview.dart}
+project=${GITLAB_PROJECT:-tech_ear-eeg%2Fhyperscanner-tools%2Fhyprview.dart}
 url="$api/projects/$project/packages/generic/hyprview/$version/$(basename "$file")"
 
 curl --fail --silent --show-error --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
