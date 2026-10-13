@@ -1,5 +1,10 @@
 # hyprview changelog
 
+## 0.7.1
+
+- Huge performance increase for opening multiple files
+- Show progress for multiple files being opened
+
 ## 0.6.2
 
 - Event-driven LSL sample delivery

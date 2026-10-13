@@ -1,7 +1,7 @@
 name: hyprview
 description: "Hyperscanner live stream and HSD viewer"
 publish_to: 'none'
-version: 0.7.0+0
+version: 0.7.1+0
 
 environment:
   sdk: ^3.13.2
@@ -15,7 +15,7 @@ dependencies:
         ref: v0.6.0
   # The viewer and its providers, from liblsl.dart. LSL is never imported
   # on the web (see signal_viewer_lsl).
-  signal_viewer: ^0.1.1
+  signal_viewer: ^0.1.2
   signal_viewer_lsl: ^0.2.1
   signal_viewer_serial: ^0.1.0
   signal_viewer_xdf: ^0.1.0
