@@ -542,7 +542,7 @@ void main() {
           rate: 250,
           sourceId: 'ui_eeg_$id',
           channels: [
-            for (final l in ['Fz', 'Cz', 'Pz', 'Oz']) LslChannel(l, unit: 'uV'),
+            for (final l in ['Fz', 'Cz', 'Pz', 'Oz']) LSLChannel(l, unit: 'uV'),
           ],
         ),
         const LslOutletOptions(),
@@ -553,7 +553,7 @@ void main() {
           type: 'Markers',
           channelCount: 1,
           rate: 0,
-          format: LslFormat.string,
+          format: LSLChannelFormat.string,
           sourceId: 'ui_markers_$id',
         ),
         const LslOutletOptions(),

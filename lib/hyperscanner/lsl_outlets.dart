@@ -35,10 +35,13 @@ LslOutletSpec portOutletSpec(
     type: lslTypes[port.kind]!,
     channelCount: port.channelCount,
     rate: port.rate,
+    // Values in physical units, as decoded: 64-bit, so wide channels keep
+    // their resolution.
+    format: LSLChannelFormat.double64,
     sourceId: 'hyperscanner-$device-port$p$sourceSuffix',
     channels: [
       for (var c = 0; c < port.channelCount; c++)
-        LslChannel(
+        LSLChannel(
           port.labels[c],
           unit: port.unit(c),
           type: lslTypes[port.kind]!,
@@ -65,9 +68,9 @@ LslOutletSpec manchesterOutletSpec(
     type: 'Markers',
     channelCount: 1,
     rate: 0,
-    format: LslFormat.string,
+    format: LSLChannelFormat.string,
     sourceId: 'hyperscanner-$device-port$p-ch$channel-manchester$sourceSuffix',
-    channels: [LslChannel('${port.labels[channel]} (Manchester)')],
+    channels: [LSLChannel('${port.labels[channel]} (Manchester)')],
     desc: {
       'encoding': {
         'clock_hz': '${settings.clockHz}',
@@ -101,7 +104,7 @@ class _Batched {
   /// it goes with the next).
   void flush(void Function(Object error) onError) {
     if (_times.isEmpty || _inFlight != null) return;
-    final values = Float32List.fromList(_values);
+    final values = Float64List.fromList(_values);
     final times = Float64List.fromList(_times);
     _values.clear();
     _times.clear();

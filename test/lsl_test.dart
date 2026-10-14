@@ -72,8 +72,8 @@ void main() {
         rate: 100,
         sourceId: name,
         channels: const [
-          LslChannel('Cz', unit: 'uV'),
-          LslChannel('Pz', unit: 'uV'),
+          LSLChannel('Cz', unit: 'uV'),
+          LSLChannel('Pz', unit: 'uV'),
         ],
       ),
       const LslOutletOptions(),
@@ -115,14 +115,14 @@ void main() {
         type: 'Markers',
         channelCount: 1,
         rate: 0,
-        format: LslFormat.string,
+        format: LSLChannelFormat.string,
         sourceId: name,
       ),
       const LslOutletOptions(),
     );
     final discovery = lsl.discover();
     final found = await _find(discovery, name);
-    expect(found.format, LslFormat.string);
+    expect(found.format, LSLChannelFormat.string);
     final inlet = await lsl.openInlet(
       found,
       const LslInletOptions(dejitter: false),
@@ -160,7 +160,7 @@ void main() {
         type: 'Markers',
         channelCount: 1,
         rate: 0,
-        format: LslFormat.string,
+        format: LSLChannelFormat.string,
         sourceId: 'session_markers_$id',
       ),
       const LslOutletOptions(),
@@ -275,6 +275,8 @@ void main() {
     );
     expect(data.channels.map((c) => c.label), ['ch1', 'ch2']);
     expect(data.stream.rate, 500);
+    // Physical units as decoded, not reduced to 32-bit floats.
+    expect(data.stream.format, LSLChannelFormat.double64);
     final marker = await lsl.openInlet(
       await _find(discovery, 'Hyperscanner${n}_port7_trig_in0_manchester'),
       options,
@@ -385,8 +387,8 @@ void main() {
         rate: 100,
         sourceId: 'rec_$id',
         channels: const [
-          LslChannel('Cz', unit: 'microvolts'),
-          LslChannel('Pz', unit: 'microvolts'),
+          LSLChannel('Cz', unit: 'microvolts'),
+          LSLChannel('Pz', unit: 'microvolts'),
         ],
       ),
       const LslOutletOptions(),
@@ -397,7 +399,7 @@ void main() {
         type: 'Markers',
         channelCount: 1,
         rate: 0,
-        format: LslFormat.string,
+        format: LSLChannelFormat.string,
         sourceId: 'rec_markers_$id',
       ),
       const LslOutletOptions(),
@@ -461,10 +463,7 @@ void main() {
         type: 'EEG',
         channelCount: 2,
         nominalRate: 100,
-        channels: const [
-          XdfChannel(label: 'C3'),
-          XdfChannel(label: 'C4'),
-        ],
+        channels: const [LSLChannel('C3'), LSLChannel('C4')],
       ),
     );
     w.addStream(
@@ -473,7 +472,7 @@ void main() {
         name: 'xdf_replay_markers_$id',
         type: 'Markers',
         channelCount: 1,
-        format: XdfFormat.string,
+        format: LSLChannelFormat.string,
       ),
     );
     w.writeSamples(
@@ -580,7 +579,7 @@ void main() {
           channelCount: 3,
           rate: 100,
           sourceId: 'fwd_src_$id',
-          channels: const [LslChannel('A'), LslChannel('B'), LslChannel('C')],
+          channels: const [LSLChannel('A'), LSLChannel('B'), LSLChannel('C')],
         ),
         const LslOutletOptions(),
       );
@@ -658,7 +657,7 @@ void main() {
         channelCount: 2,
         rate: 100,
         sourceId: 'bridge_src_$id',
-        channels: const [LslChannel('Fz'), LslChannel('Cz')],
+        channels: const [LSLChannel('Fz'), LSLChannel('Cz')],
       ),
       const LslOutletOptions(),
     );
@@ -668,7 +667,7 @@ void main() {
         type: 'Markers',
         channelCount: 1,
         rate: 0,
-        format: LslFormat.string,
+        format: LSLChannelFormat.string,
         sourceId: 'bridge_markers_$id',
       ),
       const LslOutletOptions(),

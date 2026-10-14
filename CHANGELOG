@@ -1,5 +1,17 @@
 # hyprview changelog
 
+## 0.8.0
+
+- Samples are kept and shown as decoded instead of as 32-bit floats, so
+  channels wider than 24 bits keep their resolution (libhyperscanner 0.7.0).
+  Preferences > Memory can store recordings as 32-bit floats to save memory.
+- LSL outlets of ports send 64-bit values (`double64`) instead of `float32`.
+- Sharing, relaying and replaying keep each stream's format and every
+  channel (liblsl.dart bridge protocol 3; update the `lsl` tools and other
+  viewers together).
+- Bundles the `lsl` command line tool 0.3.0.
+- Built with liblsl.dart `lsl_viewer-v0.3.0`.
+
 ## 0.7.1
 
 - Huge performance increase for opening multiple files

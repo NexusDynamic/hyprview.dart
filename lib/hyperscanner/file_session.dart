@@ -36,12 +36,13 @@ class FileSession extends SourceSession {
     HsByteSourceSpec spec, {
     String? path,
     int? cacheBytes,
+    SamplePrecision precision = SamplePrecision.exact,
   }) async {
     final file = await HsdFile.openInBackground(
       spec,
       options: cacheBytes == null
-          ? const HsdFileOptions()
-          : HsdFileOptions(cacheBytes: cacheBytes),
+          ? HsdFileOptions(precision: precision)
+          : HsdFileOptions(cacheBytes: cacheBytes, precision: precision),
     );
     return FileSession._(name, path, file);
   }
