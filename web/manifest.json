@@ -4,7 +4,6 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#141414",
-    "theme_color": "#19f9f9",
     "description": "Hyperscanner live stream and HSD viewer",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

@@ -1,0 +1,27 @@
+launcher_icons:
+  image_path: "assets/icon/icon.png"
+
+  android:
+    generate: true
+    adaptive_icon_background: "#141414"
+    adaptive_icon_foreground: "assets/icon/icon.png"
+
+  ios:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    remove_alpha: true
+    background_color: "#141414"
+
+  web:
+    generate: true
+    image_path: "assets/icon/icon.png"
+    background_color: "#141414"
+    theme_color_light: "#19f9f9"
+
+  windows:
+    generate: true
+    image_path: "assets/icon/icon.png"
+
+  macos:
+    generate: true
+    image_path: "assets/icon/icon.png"
