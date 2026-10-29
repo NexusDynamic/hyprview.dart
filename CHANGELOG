@@ -1,5 +1,10 @@
 # hyprview changelog
 
+## 0.9.0
+
+- Replace `flutter_launcher_icons` with `launcher_icons` (maintained)
+- Update liblsl.dart dependencies, now connecting to a Cyton gives a new menu
+
 ## 0.8.0
 
 - Samples are kept and shown as decoded instead of as 32-bit floats, so

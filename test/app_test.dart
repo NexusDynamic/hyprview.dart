@@ -118,6 +118,13 @@ void main() {
     await _screenshot(tester, 'welcome');
   });
 
+  testWidgets('the toolbar fits the default macOS window', (tester) async {
+    await _app(tester, const [], size: const Size(800, 600));
+    await tester.pump();
+    expect(find.text('Source '), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('opens .xdf recordings alongside .hsd', (tester) async {
     final state = await _app(tester, [
       'test/fixtures/small.hsd',

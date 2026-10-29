@@ -409,38 +409,45 @@ class HyperscannerProvider extends SourceProvider {
     final live = this.live;
     return [
       const Text('Source '),
-      SizedBox(
-        width: 320,
-        child: serial.requiresUserSelection
-            ? Text(
-                live == null ? 'Choose a port when connecting' : live.portName,
-                style: theme.textTheme.bodySmall,
-              )
-            : DropdownButton<String>(
-                isExpanded: true,
-                isDense: true,
-                value: selectedPort?.id,
-                hint: const Text('No serial ports'),
-                items: [
-                  for (final p in devicePorts)
-                    DropdownMenuItem(
-                      value: p.id,
-                      child: Text(
-                        '${p.isHyperscanner == true ? '★ ' : ''}'
-                        '${p.description.isEmpty ? p.id : '${p.description} (${p.id})'}',
-                        overflow: TextOverflow.ellipsis,
+      // Flexible so a narrow window shrinks the picker instead of
+      // overflowing the toolbar row.
+      Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: serial.requiresUserSelection
+              ? Text(
+                  live == null
+                      ? 'Choose a port when connecting'
+                      : live.portName,
+                  style: theme.textTheme.bodySmall,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : DropdownButton<String>(
+                  isExpanded: true,
+                  isDense: true,
+                  value: selectedPort?.id,
+                  hint: const Text('No serial ports'),
+                  items: [
+                    for (final p in devicePorts)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(
+                          '${p.isHyperscanner == true ? '★ ' : ''}'
+                          '${p.description.isEmpty ? p.id : '${p.description} (${p.id})'}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                ],
-                onChanged: live != null
-                    ? null
-                    : (id) {
-                        selectedPort = devicePorts.firstWhere(
-                          (p) => p.id == id,
-                        );
-                        notifyListeners();
-                      },
-              ),
+                  ],
+                  onChanged: live != null
+                      ? null
+                      : (id) {
+                          selectedPort = devicePorts.firstWhere(
+                            (p) => p.id == id,
+                          );
+                          notifyListeners();
+                        },
+                ),
+        ),
       ),
       IconButton(
         tooltip: 'Refresh (F5)',

@@ -175,6 +175,10 @@ and attach it with a personal access token that has the `api` scope:
 GITLAB_TOKEN=glpat-… tool/attach_release_asset.sh v0.3.0 hyprview-0.3.0-macos.zip "macOS (zip)"
 ```
 
+Tokens expire even when created without an expiry date (GitLab sets one),
+and an expired token's upload error does not say so: if attaching fails,
+check the token first.
+
 ### One-time setup
 
 - Settings → Repository → Protected tags: protect `v*`, so tag pipelines
