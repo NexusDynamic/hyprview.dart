@@ -126,12 +126,13 @@ build:android:
         echo "WARNING: ANDROID_KEYSTORE_B64 is not set; signing with debug keys"
       fi
     # android/gradle.properties asks for an 8G heap, which gets the daemon
-    # OOM-killed on the shared runners. GRADLE_USER_HOME properties win over
+    # OOM-killed on the shared runners (4 GiB container limit, shared with
+    # gen_snapshot and the NDK compilers). GRADLE_USER_HOME properties win over
     # the project's, so cap it here and keep Kotlin in-process.
     - mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
     - |
       cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
-      org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m
+      org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m
       org.gradle.workers.max=2
       kotlin.compiler.execution.strategy=in-process
       EOF
@@ -141,8 +142,10 @@ build:android:
     # and unzip doesn't happen inside the (memory-capped) daemon.
     - |
       sdkmanager=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
-      yes | "$sdkmanager" --install "platforms;android-37.0" "platforms;android-35" \
-        "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+      # `yes` dies of SIGPIPE when sdkmanager exits; don't let pipefail see it.
+      (yes || true) | "$sdkmanager" --install "platforms;android-37.0" "platforms;android-35" \
+        "ndk;28.2.13676358" "cmake;3.22.1" | grep -v '^\[' || true
+      ls "$ANDROID_HOME/ndk"
     - flutter build apk --release --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
     - rm -f release.jks
     - mkdir -p dist
