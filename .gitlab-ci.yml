@@ -132,7 +132,7 @@ build:android:
     - mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
     - |
       cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
-      org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m
+      org.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=640m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC
       org.gradle.workers.max=2
       kotlin.compiler.execution.strategy=in-process
       EOF
@@ -157,6 +157,8 @@ build:android:
       done > mem.log &
     # arm64 only: the liblsl C++ hook builds once per ABI, and three of those
     # alongside Gradle and gen_snapshot don't fit in the 4 GiB container.
+    # The gradlew client JVM only relays to the daemon; it doesn't need 300M.
+    - export GRADLE_OPTS="-Xmx64m"
     - flutter build apk --release --target-platform android-arm64 --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
     - rm -f release.jks
     - mkdir -p dist
