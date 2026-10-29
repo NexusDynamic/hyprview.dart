@@ -136,7 +136,7 @@ build:android:
       kotlin.compiler.execution.strategy=in-process
       EOF
     # The container's memory limit, for when the daemon gets killed anyway.
-    - cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true; free -m; df -h . /tmp
+    - '{ cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; head -3 /proc/meminfo; df -h . /tmp; } 2>/dev/null || true'
     # Install what the image lacks before Gradle starts, so a large NDK download
     # and unzip doesn't happen inside the (memory-capped) daemon.
     - |
