@@ -125,6 +125,16 @@ build:android:
       else
         echo "WARNING: ANDROID_KEYSTORE_B64 is not set; signing with debug keys"
       fi
+    # android/gradle.properties asks for an 8G heap, which gets the daemon
+    # OOM-killed on the shared runners. GRADLE_USER_HOME properties win over
+    # the project's, so cap it here and keep Kotlin in-process.
+    - mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+    - |
+      cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
+      org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=256m
+      org.gradle.workers.max=2
+      kotlin.compiler.execution.strategy=in-process
+      EOF
     - flutter build apk --release --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
     - rm -f release.jks
     - mkdir -p dist
