@@ -135,6 +135,14 @@ build:android:
       org.gradle.workers.max=2
       kotlin.compiler.execution.strategy=in-process
       EOF
+    # The container's memory limit, for when the daemon gets killed anyway.
+    - cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true; free -m; df -h . /tmp
+    # Install what the image lacks before Gradle starts, so a large NDK download
+    # and unzip doesn't happen inside the (memory-capped) daemon.
+    - |
+      sdkmanager=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+      yes | "$sdkmanager" --install "platforms;android-37.0" "platforms;android-35" \
+        "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
     - flutter build apk --release --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
     - rm -f release.jks
     - mkdir -p dist
