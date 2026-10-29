@@ -146,11 +146,24 @@ build:android:
       (yes || true) | "$sdkmanager" --install "platforms;android-37.0" "platforms;android-35" \
         "ndk;28.2.13676358" "cmake;3.22.1" | grep -v '^\[' || true
       ls "$ANDROID_HOME/ndk"
-    - flutter build apk --release --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
+    # Log the biggest processes every 10s (the image has no ps/free), so an
+    # OOM kill shows who used the memory; after_script prints the tail.
+    - |
+      while sleep 10; do
+        date +%T
+        for s in /proc/[0-9]*/status; do
+          awk '/^Name:/{n=$2} /^VmRSS:/{print $2, n}' "$s" 2>/dev/null
+        done | sort -rn | head -6
+      done > mem.log &
+    # arm64 only: the liblsl C++ hook builds once per ABI, and three of those
+    # alongside Gradle and gen_snapshot don't fit in the 4 GiB container.
+    - flutter build apk --release --target-platform android-arm64 --build-name "$VERSION" --build-number "$CI_PIPELINE_IID"
     - rm -f release.jks
     - mkdir -p dist
     - cp build/app/outputs/flutter-apk/app-release.apk "dist/hyprview-$VERSION-android.apk"
     - upload "dist/hyprview-$VERSION-android.apk"
+  after_script:
+    - tail -n 40 mem.log 2>/dev/null || true
   artifacts:
     paths: [dist/*.apk]
     expire_in: 1 week

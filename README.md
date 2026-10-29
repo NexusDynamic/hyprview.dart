@@ -148,7 +148,7 @@ with download links:
 | Platform | Built by | Asset |
 |---|---|---|
 | Linux x64 | CI | `hyprview-X.Y.Z-linux-x64.tar.gz`; run `./install-desktop-entry.sh` inside it for a menu entry. The `lsl` command line tool is in `cli/bin/lsl` |
-| Android | CI | `hyprview-X.Y.Z-android.apk` (sideload) |
+| Android | CI | `hyprview-X.Y.Z-android.apk` (arm64 only, sideload) |
 | Web | CI | `hyprview-X.Y.Z-web.zip`, static files to put on a web server (`WEB_BASE_HREF` in the CI file sets the path) |
 | macOS, Windows | by hand | Flutter can only build these on macOS and Windows respectively |
 
