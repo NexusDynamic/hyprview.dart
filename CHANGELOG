@@ -1,5 +1,9 @@
 # hyprview changelog
 
+## 0.9.1
+
+- Inbuilt signal generation for testing
+
 ## 0.9.0
 
 - Replace `flutter_launcher_icons` with `launcher_icons` (maintained)
