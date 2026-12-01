@@ -155,6 +155,11 @@ with download links:
 | Web | CI | `hyprview-X.Y.Z-web.zip`, static files to put on a web server (`WEB_BASE_HREF` in the CI file sets the path) |
 | macOS, Windows | by hand | Flutter can only build these on macOS and Windows respectively |
 
+The CI jobs run in `ghcr.io/gmeligio/flutter-android`, copied into this
+project's container registry by the `mirror:image` job the first time a
+pipeline needs it (pulls from ghcr.io are slow and sometimes cut off). To
+update Flutter, change `FLUTTER_VERSION` in `.gitlab-ci.yml`.
+
 ```sh
 git tag -a v0.3.0 -m "Release notes…" && git push origin v0.3.0
 ```

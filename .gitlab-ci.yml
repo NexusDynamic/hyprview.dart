@@ -16,7 +16,12 @@ stages:
   - release
 
 variables:
-  FLUTTER_IMAGE: ghcr.io/gmeligio/flutter-android:3.50.1
+  # The build image, copied once from ghcr.io into this project's registry
+  # (mirror:image): pulls from ghcr.io are slow from the runners and can be
+  # cut off mid-layer. Change FLUTTER_VERSION to update both.
+  FLUTTER_VERSION: 3.50.1
+  FLUTTER_IMAGE_UPSTREAM: ghcr.io/gmeligio/flutter-android:$FLUTTER_VERSION
+  FLUTTER_IMAGE: $CI_REGISTRY_IMAGE/flutter-android:$FLUTTER_VERSION
   PUB_CACHE: $CI_PROJECT_DIR/.pub-cache
   GRADLE_USER_HOME: $CI_PROJECT_DIR/.gradle
   PACKAGE_URL: $CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/hyprview
@@ -63,6 +68,39 @@ variables:
       curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" \
         --upload-file "$1" "$PACKAGE_URL/$VERSION/$(basename "$1")"
     }
+
+# Copies $FLUTTER_IMAGE_UPSTREAM to $FLUTTER_IMAGE unless it is already
+# there (then it only checks the tag). Runs before every other stage. A
+# retry skips the layers that were already copied.
+mirror:image:
+  stage: .pre
+  retry: 2
+  image:
+    name: gcr.io/go-containerregistry/crane:debug
+    entrypoint: [""]
+  script:
+    - crane auth login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - |
+      if crane digest "$FLUTTER_IMAGE" >/dev/null 2>&1; then
+        echo "$FLUTTER_IMAGE is already in the registry."
+      else
+        echo "Copying $FLUTTER_IMAGE_UPSTREAM to $FLUTTER_IMAGE..."
+        crane copy --platform linux/amd64 "$FLUTTER_IMAGE_UPSTREAM" "$FLUTTER_IMAGE"
+      fi
+
+# Manual: the job log shows nothing while the runner pulls an image, so this
+# times the parts of a pull from ghcr.io on the same runners: the download,
+# decompression and disk writes (see tool/diagnose_runner.sh).
+diagnose:runner:
+  stage: test
+  image: alpine:3.22
+  needs: []
+  rules:
+    - when: manual
+  allow_failure: true
+  script:
+    - apk add --no-cache -q curl jq
+    - sh tool/diagnose_runner.sh "$FLUTTER_IMAGE_UPSTREAM"
 
 test:
   extends: .flutter
