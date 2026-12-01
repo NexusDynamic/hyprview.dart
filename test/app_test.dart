@@ -108,7 +108,12 @@ Future<AppState> _app(
   );
   if (files.isNotEmpty) {
     await tester.runAsync(
-      () => state.openFiles([for (final f in files) fileAtPath(f)!]),
+      // As the platform writes paths: the file name shown is the part after
+      // the last separator, and Windows' is a backslash.
+      () => state.openFiles([
+        for (final f in files)
+          fileAtPath(f.replaceAll('/', Platform.pathSeparator))!,
+      ]),
     );
   }
   return state;

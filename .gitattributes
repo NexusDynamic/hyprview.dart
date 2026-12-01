@@ -1,0 +1,5 @@
+# Recordings are binary, but an .hsd starts with a long text header (no NUL
+# bytes), so git would take it for text and convert its line endings on
+# Windows checkouts (core.autocrlf), corrupting it.
+*.hsd binary
+*.xdf binary
