@@ -1,5 +1,10 @@
 # hyprview changelog
 
+## 0.11.1
+
+- Github CI, .gitattributes (to make sure HSD and XDF are treated as
+  binary files).
+
 ## 0.11.0
 
 - Real migration to `material_ui`, requires Flutter 3.47+
