@@ -85,7 +85,11 @@ mirror:image:
         echo "$FLUTTER_IMAGE is already in the registry."
       else
         echo "Copying $FLUTTER_IMAGE_UPSTREAM to $FLUTTER_IMAGE..."
-        crane copy --platform linux/amd64 "$FLUTTER_IMAGE_UPSTREAM" "$FLUTTER_IMAGE"
+        # crane first tries to mount each layer from gmeligio/flutter-android
+        # on this registry, which is refused; it then uploads it. Hide that.
+        set -o pipefail
+        crane copy --platform linux/amd64 "$FLUTTER_IMAGE_UPSTREAM" "$FLUTTER_IMAGE" 2>&1 \
+          | { grep -v 'retrying without mount' || true; }
       fi
 
 # Manual: the job log shows nothing while the runner pulls an image, so this

@@ -6,7 +6,11 @@
 // opening a menu on the largest tab.
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+// signal_viewer still builds its window with package:flutter/material.dart,
+// and material_ui widgets need material_ui's own Material ancestor.
+// Switch once signal_viewer has moved to material_ui.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyprview/main.dart';
