@@ -31,6 +31,10 @@ variables:
   # liblsl.dart it is taken from.
   LSL_CLI_VERSION: 0.4.0
   LSL_CLI_RELEASE: https://github.com/NexusDynamic/liblsl.dart/releases/download/lsl_viewer-v$LSL_CLI_VERSION
+  # The GitHub mirror, whose release (.github/workflows/release.yml, run
+  # when the same tag reaches the mirror) has the macOS and Windows builds.
+  GITHUB_REPO: https://github.com/NexusDynamic/hyprview.dart
+  GITHUB_RELEASE: $GITHUB_REPO/releases/download/$CI_COMMIT_TAG
 
 .release_tag: &release_tag
   if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
@@ -251,12 +255,18 @@ release:
         - name: Web (static files, zip)
           url: $PACKAGE_URL/$VERSION/hyprview-$VERSION-web.zip
           link_type: package
-        # The `lsl` command line tool for Windows and macOS (Linux has it
-        # in cli/), from the liblsl.dart release: there are no Windows or
-        # macOS runners here.
-        - name: lsl command line tool (Windows x64, zip)
-          url: $LSL_CLI_RELEASE/lsl-cli-$LSL_CLI_VERSION-windows-x64.zip
+        # Built by the GitHub mirror's release for the same tag (there
+        # are no macOS or Windows runners here): these links work once that
+        # has finished. Both have the `lsl` command line tool inside.
+        - name: Windows (x64, zip, from GitHub)
+          url: $GITHUB_RELEASE/hyprview-$VERSION-windows-x64.zip
+          link_type: package
+        - name: macOS (zip, from GitHub)
+          url: $GITHUB_RELEASE/hyprview-$VERSION-macos.zip
+          link_type: package
+        - name: All downloads on GitHub (Android for every ABI)
+          url: $GITHUB_REPO/releases/tag/$CI_COMMIT_TAG
           link_type: other
-        - name: lsl command line tool (macOS arm64, zip)
-          url: $LSL_CLI_RELEASE/lsl-cli-$LSL_CLI_VERSION-macos-arm64.zip
+        - name: Web app (GitHub Pages)
+          url: https://nexusdynamic.org/hyprview.dart/
           link_type: other

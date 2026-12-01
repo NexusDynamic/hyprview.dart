@@ -1,0 +1,162 @@
+name: Build
+
+# Builds hyprview for Linux, Windows, macOS, Android and the web. Called by
+# release.yml for a vX.Y.Z tag; can also be run by hand (Actions → Build →
+# Run workflow) to try the builds without releasing.
+#
+# Each target is uploaded as a workflow artifact hyprview-<target>; the
+# unzipped web build is also uploaded as `site`, for GitHub Pages. Desktop
+# builds bundle the prebuilt `lsl` command line tool from the liblsl.dart
+# release lsl_viewer-v$LSL_CLI_VERSION (Linux and Windows in cli/, macOS in
+# hyprview.app/Contents/Helpers/lsl, see tool/package_macos.sh).
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version used in the file names and as the build name"
+        required: true
+        type: string
+    secrets:
+      ANDROID_KEYSTORE_B64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version used in the file names (the build name stays pubspec's)"
+        required: false
+        type: string
+        default: "dev"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Keep the same as in .gitlab-ci.yml (tool/package_macos.sh reads it there).
+  LSL_CLI_VERSION: 0.4.0
+  LSL_CLI_RELEASE: https://github.com/NexusDynamic/liblsl.dart/releases/download/lsl_viewer-v0.4.0
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux, os: ubuntu-latest }
+          - { target: windows, os: windows-latest }
+          - { target: macos, os: macos-latest }
+          - { target: android, os: ubuntu-latest }
+          - { target: web, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ inputs.version }}
+      NAME: hyprview-${{ inputs.version }}
+      # The pubspec version for a hand-run "dev" build.
+      BUILD_NAME: ${{ inputs.version != 'dev' && format('--build-name={0}', inputs.version) || '' }}
+      BUILD_NUMBER: --build-number=${{ github.run_number }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux build dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - name: Setup Java
+        if: matrix.target == 'android'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Build
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          case "${{ matrix.target }}" in
+            linux)
+              flutter build linux --release $BUILD_NAME $BUILD_NUMBER
+              dir="$NAME-linux-x64"
+              mkdir -p "dist/$dir/cli"
+              cp -r build/linux/x64/release/bundle/. "dist/$dir/"
+              cp linux/install-desktop-entry.sh "dist/$dir/"
+              curl -fsSL -o cli.tar.gz "$LSL_CLI_RELEASE/lsl-cli-$LSL_CLI_VERSION-linux-x64.tar.gz"
+              tar -xzf cli.tar.gz -C "dist/$dir/cli"
+              "dist/$dir/cli/bin/lsl" --help >/dev/null
+              tar -C dist -czf "dist/$dir.tar.gz" "$dir"
+              rm -rf "dist/$dir"
+              ;;
+            windows)
+              flutter build windows --release $BUILD_NAME $BUILD_NUMBER
+              out=build/windows/x64/runner/Release
+              curl -fsSL -o cli.zip "$LSL_CLI_RELEASE/lsl-cli-$LSL_CLI_VERSION-windows-x64.zip"
+              7z x -y -o"$out/cli" cli.zip >/dev/null
+              "$out/cli/bin/lsl.exe" --help >/dev/null
+              (cd "$out" && 7z a -tzip "$GITHUB_WORKSPACE/dist/$NAME-windows-x64.zip" . >/dev/null)
+              ;;
+            macos)
+              # Builds, adds the lsl tool and signs ad hoc (unsigned for
+              # Gatekeeper: right-click → Open the first time).
+              flutter build macos --release $BUILD_NAME $BUILD_NUMBER
+              SKIP_BUILD=1 tool/package_macos.sh "$VERSION"
+              ;;
+            android)
+              # Signed with the release key when the secrets are set (see
+              # android/app/build.gradle.kts), else with the debug key.
+              if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+                export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+                echo "$ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+              else
+                echo "::warning::No ANDROID_KEYSTORE_B64 secret: the APKs are signed with the debug key."
+              fi
+              # The runners have the memory GitLab's lack: every ABI, one APK each.
+              flutter build apk --release --split-per-abi $BUILD_NAME $BUILD_NUMBER
+              rm -f "$RUNNER_TEMP/release.jks"
+              for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+                abi=$(basename "$apk" | sed -E 's/^app-(.*)-release\.apk$/\1/')
+                cp "$apk" "dist/$NAME-android-$abi.apk"
+              done
+              ;;
+            web)
+              flutter build web --wasm --release \
+                --base-href "/${{ github.event.repository.name }}/" $BUILD_NAME $BUILD_NUMBER
+              tool/build_worker.sh build/web/hsd_worker.js
+              (cd build/web && zip -qr "$GITHUB_WORKSPACE/dist/$NAME-web.zip" .)
+              ;;
+          esac
+          ls -la dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: hyprview-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+      # Unzipped, for GitHub Pages (release.yml).
+      - name: Upload web site
+        if: matrix.target == 'web'
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: build/web
+          if-no-files-found: error

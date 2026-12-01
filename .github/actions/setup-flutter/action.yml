@@ -1,0 +1,21 @@
+name: Setup Flutter
+description: >-
+  Flutter at the version pinned here (keep it the same as FLUTTER_VERSION in
+  .gitlab-ci.yml), with the SDK and pub cache cached, and `flutter pub get`.
+
+runs:
+  using: composite
+  steps:
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: 3.50.1
+        cache: true
+        cache-key: "flutter-:os:-:channel:-:version:-:arch:"
+        pub-cache-key: "flutter-pub-:os:-:channel:-:version:-:arch:-:hash:"
+
+    - shell: bash
+      run: |
+        flutter --version
+        flutter config --no-analytics >/dev/null
+        flutter pub get

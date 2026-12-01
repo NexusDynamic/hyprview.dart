@@ -153,7 +153,7 @@ with download links:
 | Linux x64 | CI | `hyprview-X.Y.Z-linux-x64.tar.gz`; run `./install-desktop-entry.sh` inside it for a menu entry. The `lsl` command line tool is in `cli/bin/lsl` |
 | Android | CI | `hyprview-X.Y.Z-android.apk` (arm64 only, sideload) |
 | Web | CI | `hyprview-X.Y.Z-web.zip`, static files to put on a web server (`WEB_BASE_HREF` in the CI file sets the path) |
-| macOS, Windows | by hand | Flutter can only build these on macOS and Windows respectively |
+| macOS, Windows | GitHub | `hyprview-X.Y.Z-macos.zip`, `hyprview-X.Y.Z-windows-x64.zip`: built by the GitHub mirror's release of the same tag (see below), linked from the GitLab release |
 
 The CI jobs run in `ghcr.io/gmeligio/flutter-android`, copied into this
 project's container registry by the `mirror:image` job the first time a
@@ -161,14 +161,15 @@ pipeline needs it (pulls from ghcr.io are slow and sometimes cut off). To
 update Flutter, change `FLUTTER_VERSION` in `.gitlab-ci.yml`.
 
 ```sh
-git tag -a v0.3.0 -m "Release notes…" && git push origin v0.3.0
+git tag -a v0.3.0 -m "Release notes…"
+git push origin v0.3.0 && git push mirror v0.3.0   # mirror: the macOS and Windows builds
 ```
 
 The `lsl` command line tool (`lsl_tools`: list, record, share, relay and
 bridge LSL streams) is not built here: CI takes the prebuilt one from the
 liblsl.dart release `lsl_viewer-v<LSL_CLI_VERSION>` (set in the CI file),
-bundles it with Linux, and links the Windows and
-macOS ones from the release. To bundle it in a local Windows build, unzip
+bundles it with Linux; the GitHub builds bundle it with Windows and
+macOS. To bundle it in a local Windows build, unzip
 `lsl-cli-<version>-windows-x64.zip` from that release into a `cli` folder
 next to `hyprview.exe` before zipping. For macOS, `tool/package_macos.sh
 X.Y.Z` builds the app, puts the tool in
@@ -176,8 +177,8 @@ X.Y.Z` builds the app, puts the tool in
 file added to a signed app makes macOS call it damaged) and writes
 `dist/hyprview-X.Y.Z-macos.zip`.
 
-To add a macOS or Windows build to an existing release, build it locally
-and attach it with a personal access token that has the `api` scope:
+To add a locally built macOS or Windows build to an existing release
+(e.g. one from before the GitHub mirror), attach it with a personal access token that has the `api` scope:
 
 ```sh
 GITLAB_TOKEN=glpat-… tool/attach_release_asset.sh v0.3.0 hyprview-0.3.0-macos.zip "macOS (zip)"
@@ -186,6 +187,26 @@ GITLAB_TOKEN=glpat-… tool/attach_release_asset.sh v0.3.0 hyprview-0.3.0-macos.
 Tokens expire even when created without an expiry date (GitLab sets one),
 and an expired token's upload error does not say so: if attaching fails,
 check the token first.
+
+### GitHub mirror
+
+The same tag pushed to the GitHub mirror (`git push mirror vX.Y.Z`) runs
+`.github/workflows/release.yml`, which needs no hand builds: it tests on
+Linux, macOS and Windows (`test.yml`, also run on every push to `main`),
+builds Linux, Windows (both with `cli/`), macOS (`tool/package_macos.sh`,
+ad hoc signed), Android (one APK per ABI) and the web (`build.yml`, which
+can also be run by hand from the Actions tab), publishes a GitHub release
+with the CHANGELOG section as its notes and, for non-pre-releases, deploys
+the web build to GitHub Pages (the `gh-pages` branch, served at https://nexusdynamic.org/hyprview.dart/ with base href
+`/hyprview.dart/`). The Flutter version is pinned in
+`.github/actions/setup-flutter/action.yml` and `LSL_CLI_VERSION` in
+`build.yml`; keep both the same as in `.gitlab-ci.yml`.
+
+One-time setup on GitHub: Settings → Pages → Deploy from a branch,
+`gh-pages` / root (after the first release has created the branch), and
+the Actions secrets `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` (the same values as on
+GitLab, so APKs from either update each other).
 
 ### One-time setup
 

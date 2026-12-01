@@ -1,0 +1,118 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (or vX.Y.Z-rc.N) whose version matches pubspec.yaml
+# tests, builds every platform (build.yml), publishes a GitHub release with
+# the builds and the CHANGELOG section for the version, and (not for
+# pre-releases) deploys the web build to GitHub Pages.
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+      prerelease: ${{ steps.parse.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag against pubspec.yaml
+        id: parse
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          pub_version=$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml)
+          if [ "${version%%-*}" != "$pub_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match pubspec.yaml version $pub_version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: parse
+    uses: ./.github/workflows/test.yml
+
+  # Alongside the tests; only released once they pass.
+  build:
+    needs: parse
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.parse.outputs.version }}
+    secrets: inherit
+
+  release:
+    needs: [parse, test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: hyprview-*
+          path: dist
+          merge-multiple: true
+
+      # The CHANGELOG section for the version (for X.Y.Z-rc.N, X.Y.Z's).
+      - name: Release notes
+        env:
+          VERSION: ${{ needs.parse.outputs.version }}
+        run: |
+          awk -v v="${VERSION%%-*}" '
+            /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+            found
+          ' CHANGELOG > notes.md
+          [ -s notes.md ] || echo "hyprview $GITHUB_REF_NAME" > notes.md
+          {
+            echo ""
+            echo "macOS: the app is not notarised; right-click → Open the first time."
+            echo "Web: https://nexusdynamic.org/${{ github.event.repository.name }}/"
+          } >> notes.md
+          cat notes.md
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: hyprview ${{ github.ref_name }}
+          body_path: notes.md
+          prerelease: ${{ needs.parse.outputs.prerelease == 'true' }}
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.apk
+          fail_on_unmatched_files: true
+
+  pages:
+    needs: [parse, release]
+    if: needs.parse.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+
+      # To the gh-pages branch (Settings → Pages → Deploy from a branch:
+      # gh-pages, / (root)). web/coi_sw.js supplies the cross-origin
+      # isolation headers that Pages can't send.
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: site
+          commit_message: "Deploy hyprview ${{ github.ref_name }}"
