@@ -132,11 +132,14 @@ usage description, but multicast discovery also needs Apple's
 requested from Apple and is not in `ios/Runner`; without it only known
 peers work.
 
-`usb_serial`
-is overridden with a copy in `third_party/usb_serial` that has its Android
-build script updated for AGP 9, and `desktop_drop` with a copy in
-`third_party/desktop_drop` that fixes dropping files from e.g. Dolphin on
-Linux (see `HYPRVIEW_PATCH.md` in each).
+`desktop_drop` is overridden with a copy in `third_party/desktop_drop`
+that fixes dropping files from e.g. Dolphin on Linux (see
+`HYPRVIEW_PATCH.md` there).
+
+Web: `web/flutter_bootstrap.js` registers `web/coi_sw.js`, a service worker
+that adds the COOP/COEP headers so the page is cross-origin isolated (and
+Flutter can render on a worker thread) on hosts that cannot send those
+headers. It reloads the page once on the first visit; `?coi=0` skips it.
 
 ## Releases
 
