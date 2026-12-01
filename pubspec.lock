@@ -920,34 +920,34 @@ packages:
     dependency: "direct main"
     description:
       name: signal_viewer
-      sha256: af5fbabc396a2400836f7a2f20edc36a955b5964aca72c5d76a642c7490b89a2
+      sha256: dc45e2b20b22ef4e2c6f36d9bd916430df996e1e0448684a0b93e6472c873ea7
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.4"
+    version: "0.3.0"
   signal_viewer_lsl:
     dependency: "direct main"
     description:
       name: signal_viewer_lsl
-      sha256: d6ca7d3300395463674267d94f38719862b6058dc44cf7c989222f95f71f4f63
+      sha256: f7cfce09946acb7c4de412b259dd4c6f61de606314fadfee5f850b60ec08df72
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.7"
+    version: "0.4.0"
   signal_viewer_serial:
     dependency: "direct main"
     description:
       name: signal_viewer_serial
-      sha256: "7d3dc9bd7136ffe70fd374f8f946b68003bfbec987eb923b6b53f2d5d3778050"
+      sha256: e72ba931f440952348bc42c896aca7ee140c9ddd795c1ca8f3652c0291e793a9
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.4"
+    version: "0.3.0"
   signal_viewer_xdf:
     dependency: "direct main"
     description:
       name: signal_viewer_xdf
-      sha256: "524afd89cebf3716ffe53aae9dc7521d258654f28f84bd0f191f0a5475a0ec29"
+      sha256: "5f68e6d47fe51146931d7f5883d07620be19cc16cde9d42d4a9700dd7580a143"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.3"
+    version: "0.3.0"
   sky_engine:
     dependency: transitive
     description: flutter

@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 // and material_ui widgets need material_ui's own Material ancestor.
 // Switch once signal_viewer has moved to material_ui.
 // ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:signal_viewer/signal_viewer.dart';
 import 'package:libhyperscanner/libhyperscanner.dart';
